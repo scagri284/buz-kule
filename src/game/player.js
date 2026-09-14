@@ -1,0 +1,131 @@
+import {
+  W, WALL, GROUND_Y, GRAV, ACCEL, MAX_SPEED, FRIC_GND, FRIC_AIR,
+  JUMP_BASE, JUMP_SPEED, WALL_KEEP, MAX_FALL,
+} from "./config.js";
+
+/**
+ * Oyuncu fiziği.
+ *
+ * Oyunun tek kuralı burada:  zıplama gücü = JUMP_BASE + |vx| * JUMP_SPEED
+ * Yani yükseğe çıkmanın tek yolu önce yatayda hızlanmak. Duvardan sekmek
+ * de bu yüzden var — dar bir alanda hız biriktirmenin yolu.
+ */
+
+export class Player {
+  constructor() {
+    this.w = 22;
+    this.h = 30;
+    this.reset();
+  }
+
+  reset() {
+    this.x = W / 2;
+    this.y = GROUND_Y - this.h / 2;
+    this.px = this.x;
+    this.py = this.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.onGround = true;
+    this.face = 1;
+    this.squash = 1;
+    this.lastFloor = 0;
+    this.jumpFrom = 0;
+    this.runPhase = 0;
+    this.jumpCount = 0;
+  }
+
+  /** 0..1 — hız göstergesi ve ses/efekt şiddeti için. */
+  get power() {
+    return Math.min(Math.abs(this.vx) / MAX_SPEED, 1);
+  }
+
+  /**
+   * @param {object} input
+   * @param {object} events  tepki toplayıcı: {jumped, wallHit, landedOn}
+   * @param {Tower} tower
+   */
+  update(input, tower, events) {
+    this.px = this.x;
+    this.py = this.y;
+
+    // --- yatay ---
+    let ax = 0;
+    if (input.left) ax -= ACCEL;
+    if (input.right) ax += ACCEL;
+    this.vx += ax;
+    this.vx *= this.onGround ? FRIC_GND : FRIC_AIR;
+    this.vx = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, this.vx));
+    if (Math.abs(this.vx) < 0.06) this.vx = 0;
+    if (this.vx !== 0) this.face = this.vx > 0 ? 1 : -1;
+
+    // --- zıplama: hız yüksekliğe dönüşür ---
+    if (input.jumpEdge && this.onGround) {
+      const power = this.power;
+      this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED);
+      this.onGround = false;
+      this.jumpFrom = this.lastFloor;
+      this.squash = 0.72;
+      this.jumpCount++;
+      events.jumped = power;
+    }
+
+    // --- dikey ---
+    this.vy += GRAV;
+    if (this.vy > MAX_FALL) this.vy = MAX_FALL;
+
+    const prevBottom = this.y + this.h / 2;
+    this.x += this.vx;
+    this.y += this.vy;
+
+    // --- duvardan sekme: hızı koruyarak yön değiştir ---
+    const half = this.w / 2;
+    if (this.x - half < WALL) {
+      this.x = WALL + half;
+      if (this.vx < -1.2) {
+        this.vx = -this.vx * WALL_KEEP;
+        events.wallHit = this.power;
+      } else {
+        this.vx = Math.abs(this.vx) * 0.4;
+      }
+    } else if (this.x + half > W - WALL) {
+      this.x = W - WALL - half;
+      if (this.vx > 1.2) {
+        this.vx = -this.vx * WALL_KEEP;
+        events.wallHit = this.power;
+      } else {
+        this.vx = -Math.abs(this.vx) * 0.4;
+      }
+    }
+
+    // --- kat çarpışması (yalnızca düşerken) ---
+    this.onGround = false;
+    if (this.vy >= 0) {
+      const f = tower.collide(this.x, this.y, prevBottom, half, this.h / 2);
+      if (f) {
+        this.y = f.y - this.h / 2;
+        this.vy = 0;
+        this.onGround = true;
+        this.squash = 1.35;
+        if (f.n !== this.lastFloor || f.n === 0) {
+          events.landedOn = f;
+          events.landPower = Math.min(Math.abs(this.vy) / 12 + 0.2, 1);
+        }
+        this.lastFloor = f.n;
+      }
+    }
+
+    // --- görsel yumuşatma ---
+    this.squash += (1 - this.squash) * 0.22;
+    if (this.onGround && (input.left || input.right)) {
+      this.runPhase += Math.abs(this.vx) * 0.09;
+    }
+  }
+
+  /** Çizim için iki güncelleme arasını yumuşat. */
+  renderX(alpha) {
+    return this.px + (this.x - this.px) * alpha;
+  }
+  renderY(alpha) {
+    return this.py + (this.y - this.py) * alpha;
+  }
+}
