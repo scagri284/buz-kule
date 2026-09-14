@@ -1,6 +1,6 @@
 # Yol Haritası
 
-Durum: `v0.3.0` — çevrimdışı çalışıyor, Capacitor kurulu, mağazaya teknik olarak hazır.
+Durum: `v0.4.0` — karakterler, öğretici, paylaşım kartı, başarımlar ve testler tamam.
 
 ---
 
@@ -54,32 +54,47 @@ Durum: `v0.3.0` — çevrimdışı çalışıyor, Capacitor kurulu, mağazaya te
 
 ---
 
-## 📋 v0.4.0 — Oyun derinliği
+## ✅ v0.4.0 — Oyun derinliği
 
-- [ ] **Karakter seçimi** — orijinalin en sevilen yanı. Her karaktere hafif
-      farklı fizik (biri daha hızlı, biri daha iyi zıplıyor) verilirse
-      tekrar oynanabilirlik artar.
-- [ ] **Başarımlar** — "50 kat combo", "duvardan 100 sekme", "tema değiştir"
-- [ ] **Günlük seri (streak)** — geri dönüş sebebi
-- [ ] **Özel kat tipleri** — kırılgan, hareketli, zıplatan (denge testi gerekir,
-      orijinalin saflığını bozma riski var)
-- [ ] **Skor kartı paylaşımı** — canvas'tan PNG üretip paylaş. Viral döngünün
-      kendisi bu; reels/story'ye atılabilir bir görsel olmadan organik büyüme olmaz.
-- [ ] **Tutorial** — ilk oyunda momentum mekaniğini öğreten yönlendirme.
-      Şu an oyuncu "hızlanınca yükseğe zıplıyorum" bağlantısını kendi kurmak zorunda.
+- [x] **Karakter seçimi** — 5 karakter, her biri farklı fizikle. Çarpanlar
+      0.85–1.2 arasında dar tutuldu: daha geniş aralıkta bir karakter açıkça
+      en iyi olur ve seçim anlamını kaybeder.
+- [x] **Başarımlar** — 12 adet. Tasarım kuralı: her biri oyunu farklı oynamayı
+      öğretmeli, salt sayaç olmamalı.
+- [x] **Günlük seri (streak)** — yerel saate göre, menüde görünür
+- [x] **Skor kartı paylaşımı** — 1080×1920 story oranında PNG.
+      Üç kademeli: Web Share API → indirme → yeni sekme.
+- [x] **Öğretici** — ayrı bölüm değil, ilk oyunun içine gömülü 4 adım.
+      Her adım oyuncunun o hareketi *yapmasıyla* geçiliyor.
+- [x] **Birim testler** — 20 test, `node --test` ile, tarayıcısız
+
+### Kalan fikirler
+
+- [ ] **Özel kat tipleri** — kırılgan, hareketli, zıplatan. Denge testi gerekir;
+      orijinalin saflığını bozma riski var.
+- [ ] Karakterlere özel açılış replikleri
+- [ ] Haftalık meydan okuma (sabit tohumlu kule, herkes aynı kuleyi oynar)
 
 ---
 
 ## 🧪 Teknik borç
 
-- [ ] **Test yok.** En azından `player.js` ve `combo.js` için birim test.
-      Fizik saf fonksiyonlara yakın, test edilebilir.
+- [x] ~~Test yok~~ — 20 birim test eklendi (fizik, combo, kule, karakter,
+      seri, başarım, dünya bütünleşmesi)
+- [x] ~~Gamepad yön mantığı klavyeyi eziyor~~ — girdi kaynakları ayrıldı ve
+      OR'lanarak birleştiriliyor
 - [ ] **TypeScript yok.** Proje büyüdükçe `world.js` ↔ `renderer.js` arasındaki
       örtük sözleşme kırılganlaşacak.
 - [ ] ESLint + Prettier yapılandırması (`package.json`'da script var, config yok)
-- [ ] CI (GitHub Actions: lint + build)
-- [ ] `input.js` içindeki gamepad yön mantığı klavye ile çakışabiliyor —
-      girdi kaynaklarını ayrı tutup birleştirmek gerekiyor
+- [ ] CI (GitHub Actions: test + lint + build)
+- [ ] Görsel regresyon testi yok — çizim katmanı yalnızca elle doğrulanıyor
+
+### Denge notu
+
+Azami hızda zıplama, duruş zıplamasının yalnızca **~1.45 katı**. Orijinal
+Icy Tower'da bu fark daha çarpıcıydı. `JUMP_SPEED` (şu an 0.8) yükseltilirse
+momentum daha çok ödüllendirilir ama oyun kolaylaşır — oynanış verisiyle
+karar verilmeli.
 
 ---
 
