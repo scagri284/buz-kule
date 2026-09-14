@@ -1,0 +1,32 @@
+# bağımlılıklar
+node_modules/
+.pnp
+.pnp.js
+
+# build çıktısı
+dist/
+dist-ssr/
+*.local
+
+# capacitor / native
+android/
+ios/
+.capacitor/
+
+# editör
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# işletim sistemi
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
