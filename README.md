@@ -18,16 +18,36 @@ Momentum tabanlı sonsuz kule tırmanma oyunu. Saf JavaScript, canvas, sıfır b
 
 ## Çalıştırma
 
-ES modülleri kullanıldığı için `file://` ile açılmaz, bir sunucu gerekir.
-
 ```bash
-# Node varsa
 npm install
 npm run dev            # http://localhost:5173
-
-# Node yoksa (Python 3 yeterli)
-python -m http.server 5173
 ```
+
+`dev` sunucusu ağa da açık (`host: true`) — telefonundan yerel IP üzerinden
+test edebilirsin.
+
+### Üretim derlemesi
+
+```bash
+npm run build          # -> dist/  (~212 KB, 30.9 KB JS / 11.3 KB gzip)
+npm run preview
+```
+
+`public/` içeriği build sırasında `dist/` köküne kopyalanır. Bu yüzden
+`index.html` bu dosyalara `./fonts.css` gibi **kök göreli** referans verir,
+`./public/fonts.css` değil. Kaynak ağacını doğrudan statik sunucuyla açarsan
+bu yollar çözülmez — geliştirme için `npm run dev` kullan.
+
+### Mobil (Capacitor)
+
+```bash
+npm run cap:sync       # build + native projelere kopyala
+npm run cap:android    # Android Studio'da aç
+```
+
+APK derlemek için **JDK 21** ve **Android Studio** (SDK + platform araçları)
+gerekiyor. `android/` ve `ios/` klasörleri türetilmiş olduğu için depoya
+dahil değil; `npx cap add android` ile yeniden üretilir.
 
 ## Yapı
 

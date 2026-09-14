@@ -1,6 +1,6 @@
 # Yol Haritası
 
-Durum: `v0.2.0` — modüler yapı, ses, duraklatma, ayarlar, istatistik tamam.
+Durum: `v0.3.0` — çevrimdışı çalışıyor, Capacitor kurulu, mağazaya teknik olarak hazır.
 
 ---
 
@@ -25,24 +25,32 @@ Durum: `v0.2.0` — modüler yapı, ses, duraklatma, ayarlar, istatistik tamam.
 
 ---
 
-## 🔜 v0.3.0 — Mağazaya hazırlık
+## ✅ v0.3.0 — Mağazaya hazırlık (teknik kısım)
 
-Öncelik sırasıyla. Bunlar bitmeden yayına çıkılmaz.
+- [x] **Fontlar gömüldü** — 8 `.woff2` dosyası (latin + latin-ext), 131 KB.
+      Google CDN bağımlılığı sıfır.
+- [x] **Service worker** — cache-first, tam çevrimdışı çalışma
+- [x] **Capacitor 8.5** kurulu, Android platformu eklendi
+- [x] Splash ekranı ve durum çubuğu yapılandırması
+- [x] Maskable ikon (Android'in daire/squircle kırpması için güvenli alan)
+- [x] Yatay mod kilidi (manifest `orientation: portrait`)
+- [x] Üretim derlemesi doğrulandı: **212 KB toplam, 30.9 KB JS (11.3 KB gzip)**
+- [x] `dist/` içinde sıfır dış URL — 4.2 için doğrulandı
 
-- [ ] **Fontları gömme** — şu an Google Fonts CDN'den çekiliyor. Native WebView'de
-      offline açılınca yazılar yedek fonta düşer. `.woff2` dosyalarını `public/fonts/`
-      altına indirip `@font-face` ile yerelden servis et.
-- [ ] **Service worker** — tam offline çalışma
-- [ ] **Capacitor entegrasyonu** — `npx cap add android`, `npx cap add ios`
-- [ ] **Splash ekranı ve uygulama ikonları** — her yoğunluk için PNG üretimi
-- [ ] **Yatay mod kilidi** — dikey zorunlu
+### Kalanlar (araç kurulumu ve içerik)
+
+- [ ] **JDK 21 + Android Studio** — APK derlemek için şart, henüz kurulu değil
+- [ ] PNG ikon ve splash üretimi (`@capacitor/assets` ile SVG'den)
+- [ ] İmzalama anahtarı (keystore) oluşturma
 - [ ] Gizlilik politikası sayfası (mağaza zorunluluğu)
+- [ ] Play Console hesabı ($25 tek seferlik)
+- [ ] Mağaza görselleri: ekran görüntüleri, özellik grafiği, açıklama metni
 - [ ] `CHANGELOG.md`
 
 > **App Store Kural 4.2 notu:** Uygulamanın "yeniden paketlenmiş web sitesi"
-> sayılmaması için her şeyin gömülü ve offline çalışıyor olması şart. Uzak URL
-> yüklenmemeli. Haptik, wake lock ve duraklatma davranışı bu ayrımın kanıtı —
-> bunlar zaten v0.2.0'da eklendi.
+> sayılmaması için her şeyin gömülü ve çevrimdışı çalışıyor olması şart.
+> Artık öyle: uzak URL yok, fontlar yerelde, service worker var. Haptik,
+> wake lock ve duraklatma davranışı da bu ayrımın kanıtı.
 
 ---
 
