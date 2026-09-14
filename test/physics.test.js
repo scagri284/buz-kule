@@ -1,0 +1,394 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { Player } from "../src/game/player.js";
+import { Tower, floorY } from "../src/game/tower.js";
+import { Combo } from "../src/game/combo.js";
+import { World, STATE } from "../src/game/world.js";
+import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
+import { updateStreak, evaluate } from "../src/game/achievements.js";
+import { GAP, MAX_SPEED, W, WALL } from "../src/game/config.js";
+
+/**
+ * Oyun mantığı tarayıcıdan bağımsız olduğu için doğrudan node ile
+ * çalıştırılabiliyor. Bu ayrımın asıl kazancı burada görülüyor:
+ * fiziği doğrulamak için canvas, DOM veya kullanıcı gerekmiyor.
+ */
+
+const noInput = { left: false, right: false, jump: false, jumpEdge: false };
+const ev = () => ({ jumped: null, wallHit: null, landedOn: null, landPower: 0 });
+
+function runFrames(player, tower, input, n) {
+  for (let i = 0; i < n; i++) player.update(input, tower, ev());
+}
+
+/**
+ * Oyuncuyu azami hıza sürer.
+ *
+ * Tek yönde basılı tutmak işe yaramaz: oyuncu duvara çarpıp geri döner ve
+ * kendi girdisiyle çakışıp yavaşlar. Usta oyuncu duvarda yön değiştirir —
+ * hız biriktirmenin gerçek yolu bu. Test de aynısını yapıyor.
+ *
+ * @returns {number} yerde ulaşılan en yüksek `power`
+ */
+function driveToTopSpeed(player, tower, frames = 400) {
+  let dir = 1;
+  let best = 0;
+  for (let i = 0; i < frames; i++) {
+    const e = ev();
+    player.update({ ...noInput, right: dir > 0, left: dir < 0 }, tower, e);
+    if (e.wallHit !== null) dir = -dir; // sekmeyle birlikte yönü çevir
+    if (player.onGround) best = Math.max(best, player.power);
+  }
+  return best;
+}
+
+/** Azami hızdan zıplayıp elde edilen dikey hızı döndürür. */
+function jumpAtTopSpeed(player, tower, frames = 400) {
+  let dir = 1;
+  for (let i = 0; i < frames; i++) {
+    const e = ev();
+    player.update({ ...noInput, right: dir > 0, left: dir < 0 }, tower, e);
+    if (e.wallHit !== null) dir = -dir;
+  }
+  // hizalanana kadar bekle, sonra zıpla
+  for (let i = 0; i < 60; i++) {
+    const e = ev();
+    const input = { ...noInput, right: dir > 0, left: dir < 0 };
+    if (player.onGround && player.power > 0.95) {
+      input.jumpEdge = true;
+      player.update(input, tower, e);
+      return Math.abs(player.vy);
+    }
+    player.update(input, tower, e);
+    if (e.wallHit !== null) dir = -dir;
+  }
+  return Math.abs(player.vy);
+}
+
+/* ---------- çekirdek mekanik ---------- */
+
+test("yatay hız zıplama yüksekliğine dönüşür", () => {
+  const tower = new Tower();
+
+  const slow = new Player();
+  slow.setCharacter(null);
+  const e1 = ev();
+  slow.update({ ...noInput, jumpEdge: true }, tower, e1);
+  const slowJump = Math.abs(slow.vy);
+
+  const fast = new Player();
+  fast.setCharacter(null);
+  const fastJump = jumpAtTopSpeed(fast, tower);
+
+  assert.ok(
+    fastJump > slowJump * 1.4,
+    `hızlı zıplama çok daha güçlü olmalı: ${fastJump.toFixed(2)} vs ${slowJump.toFixed(2)}`
+  );
+});
+
+test("hız üst sınırı aşılmaz", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+  runFrames(p, tower, { ...noInput, right: true }, 600);
+  assert.ok(Math.abs(p.vx) <= MAX_SPEED + 0.001, `vx=${p.vx}`);
+});
+
+test("duvardan sekme yön değiştirir ve hızı korur", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+
+  // sağ duvara kadar hızlan
+  let bounced = false;
+  let speedBefore = 0;
+  for (let i = 0; i < 300; i++) {
+    const before = p.vx;
+    const e = ev();
+    p.update({ ...noInput, right: true }, tower, e);
+    if (e.wallHit !== null) {
+      bounced = true;
+      speedBefore = Math.abs(before);
+      assert.ok(p.vx < 0, "sekme sonrası yön tersine dönmeli");
+      assert.ok(
+        Math.abs(p.vx) > speedBefore * 0.85,
+        `hızın çoğu korunmalı: ${Math.abs(p.vx).toFixed(2)} / ${speedBefore.toFixed(2)}`
+      );
+      break;
+    }
+  }
+  assert.ok(bounced, "duvara çarpmalıydı");
+  assert.ok(p.wallBounces > 0, "sekme sayacı artmalı");
+});
+
+test("REGRESYON: her karakter yerde hız çubuğunu doldurabilir", () => {
+  // Bu test şu hatayı yakalamak için var: `power` MAX_SPEED'e oranlanınca
+  // yerdeki denge hızı tavanın çok altında kalıyor, çubuk hiç dolmuyor ve
+  // "tam hızda zıpla" hedefleri ulaşılamaz oluyordu.
+  const tower = new Tower();
+  for (const ch of CHARACTERS) {
+    const p = new Player();
+    p.setCharacter(ch);
+    const best = driveToTopSpeed(p, tower);
+
+    assert.ok(
+      best > 0.97,
+      `${ch.id}: yerde ulaşılan en yüksek power ${best.toFixed(3)} — çubuk dolmuyor`
+    );
+  }
+});
+
+test("zıplama gücü yine ham hıza bağlı — hızlı karakter yükseğe çıkar", () => {
+  const tower = new Tower();
+  const heights = {};
+
+  for (const id of ["harun", "zeynep", "demir"]) {
+    const p = new Player();
+    p.setCharacter(getCharacter(id));
+    heights[id] = jumpAtTopSpeed(p, tower);
+  }
+
+  for (const [id, v] of Object.entries(heights)) {
+    assert.ok(v > 10, `${id} zıplaması çok zayıf: ${v.toFixed(2)}`);
+    assert.ok(v < 30, `${id} zıplaması aşırı: ${v.toFixed(2)}`);
+  }
+  // Demir'in zıplama çarpanı yavaşlığını telafi etmeli
+  assert.ok(
+    heights.demir > heights.harun * 0.85,
+    `Demir dengesiz kalmış: ${heights.demir.toFixed(2)} vs ${heights.harun.toFixed(2)}`
+  );
+});
+
+test("oyuncu duvarların dışına çıkamaz", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+  for (let i = 0; i < 400; i++) {
+    p.update({ ...noInput, right: i % 40 < 20, left: i % 40 >= 20 }, tower, ev());
+    assert.ok(p.x - p.w / 2 >= WALL - 0.01, `sol duvarı geçti: ${p.x}`);
+    assert.ok(p.x + p.w / 2 <= W - WALL + 0.01, `sağ duvarı geçti: ${p.x}`);
+  }
+});
+
+/* ---------- combo ---------- */
+
+test("combo 2+ katta başlar, tek katta biter", () => {
+  const c = new Combo();
+  assert.equal(c.active, false);
+
+  const r1 = c.land(3);
+  assert.equal(c.floors, 3);
+  assert.equal(c.active, true);
+  assert.equal(r1?.type, "tier", "3 kat GOOD kademesini açmalı");
+
+  c.land(4);
+  assert.equal(c.floors, 7);
+
+  const r2 = c.land(1);
+  assert.equal(r2.type, "break");
+});
+
+test("combo bonusu kat sayısının karesiyle büyür", () => {
+  const a = new Combo();
+  a.land(5);
+  const smallBonus = a.close();
+
+  const b = new Combo();
+  b.land(10);
+  const bigBonus = b.close();
+
+  assert.ok(bigBonus > smallBonus * 3, `${bigBonus} vs ${smallBonus}`);
+});
+
+test("combo süresi dolunca kapanır", () => {
+  const c = new Combo();
+  c.land(4);
+  let bonus = 0;
+  for (let i = 0; i < 200 && bonus === 0; i++) bonus = c.tick();
+  assert.ok(bonus > 0, "pencere dolunca bonus verilmeli");
+  assert.equal(c.floors, 0);
+});
+
+/* ---------- kule ---------- */
+
+test("kule sonsuz üretir ama bellek sabit kalır", () => {
+  const tower = new Tower();
+  const start = tower.floors.length;
+
+  let camY = 0;
+  for (let i = 0; i < 500; i++) {
+    camY -= GAP;
+    tower.recycle(camY);
+  }
+
+  assert.ok(tower.floors.length < start * 3, `kat dizisi şişti: ${tower.floors.length}`);
+  assert.ok(tower.floors.length > 5, "yeterli kat tutulmalı");
+  const top = tower.floors[tower.floors.length - 1];
+  assert.ok(top.n > 400, `yeni katlar üretilmeli, en üst: ${top.n}`);
+});
+
+test("katlar duvarların içinde kalır", () => {
+  const tower = new Tower();
+  let camY = 0;
+  for (let i = 0; i < 300; i++) {
+    camY -= GAP;
+    tower.recycle(camY);
+  }
+  for (const f of tower.floors) {
+    if (f.ground) continue;
+    assert.ok(f.x >= WALL - 0.01, `kat sola taştı: ${f.x}`);
+    assert.ok(f.x + f.w <= W - WALL + 0.01, `kat sağa taştı: ${f.x + f.w}`);
+  }
+});
+
+/* ---------- karakterler ---------- */
+
+test("karakter çarpanları fiziğe yansır", () => {
+  const tower = new Tower();
+
+  const fast = new Player();
+  fast.setCharacter(getCharacter("zeynep"));
+  const base = new Player();
+  base.setCharacter(getCharacter("harun"));
+
+  runFrames(fast, tower, { ...noInput, right: true }, 12);
+  runFrames(base, tower, { ...noInput, right: true }, 12);
+
+  assert.ok(fast.vx > base.vx, `Zeynep daha çabuk hızlanmalı: ${fast.vx} vs ${base.vx}`);
+  assert.ok(fast.maxSpeed > base.maxSpeed, "Zeynep'in üst hızı daha yüksek");
+
+  const heavy = new Player();
+  heavy.setCharacter(getCharacter("demir"));
+  assert.ok(heavy.mods.jump > base.mods.jump, "Demir daha yüksek zıplamalı");
+});
+
+test("sürtünme çarpanı 1'i geçemez", () => {
+  for (const ch of CHARACTERS) {
+    const p = new Player();
+    p.setCharacter(ch);
+    assert.ok(p.gndFriction < 1, `${ch.id} yer sürtünmesi: ${p.gndFriction}`);
+    assert.ok(p.airFriction < 1, `${ch.id} hava sürtünmesi: ${p.airFriction}`);
+  }
+});
+
+test("kilitler istatistiğe göre açılır", () => {
+  const empty = { bestFloor: 0, bestCombo: 0, runs: 0 };
+  const good = { bestFloor: 120, bestCombo: 25, runs: 40 };
+
+  assert.equal(isUnlocked(getCharacter("harun"), empty), true, "başlangıç karakteri açık");
+  assert.equal(isUnlocked(getCharacter("zeynep"), empty), false);
+  assert.equal(isUnlocked(getCharacter("zeynep"), good), true);
+  assert.equal(isUnlocked(getCharacter("kor"), good), true);
+});
+
+/* ---------- seri ---------- */
+
+test("günlük seri ardışık günlerde artar, boşlukta sıfırlanır", () => {
+  const s = { streak: 0, bestStreak: 0, lastPlayDate: null };
+
+  updateStreak(s);
+  assert.equal(s.streak, 1, "ilk oyun seriyi 1 yapar");
+
+  const again = updateStreak(s);
+  assert.equal(again.changed, false, "aynı gün tekrar oynamak seriyi artırmaz");
+  assert.equal(s.streak, 1);
+
+  // dün oynamış gibi davran
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  const p = (n) => String(n).padStart(2, "0");
+  s.lastPlayDate = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  updateStreak(s);
+  assert.equal(s.streak, 2, "ardışık gün seriyi artırır");
+
+  s.lastPlayDate = "2020-01-01";
+  const broken = updateStreak(s);
+  assert.equal(s.streak, 1, "boşluk seriyi sıfırlar");
+  assert.equal(broken.broken, true);
+  assert.equal(s.bestStreak, 2, "en iyi seri korunur");
+});
+
+/* ---------- başarımlar ---------- */
+
+test("başarımlar yalnızca bir kez verilir", () => {
+  const stats = { runs: 1, bestFloor: 30, bestCombo: 0, totalFloors: 30, bestStreak: 0 };
+  const first = evaluate(stats, [], {});
+  assert.ok(first.some((a) => a.id === "ilk-tirmanis"));
+  assert.ok(first.some((a) => a.id === "yukseliyor"));
+
+  const ids = first.map((a) => a.id);
+  const second = evaluate(stats, ids, {});
+  assert.equal(second.length, 0, "aynı başarım tekrar verilmemeli");
+});
+
+test("oyun içi başarımlar run verisine bakar", () => {
+  const stats = { runs: 5, bestFloor: 10, bestCombo: 0, totalFloors: 40, bestStreak: 0 };
+  const got = evaluate(stats, [], { wallBounces: 35, maxJumpPower: 1 });
+  assert.ok(got.some((a) => a.id === "duvar-adami"));
+  assert.ok(got.some((a) => a.id === "tam-gaz"));
+});
+
+/* ---------- dünya bütünleşmesi ---------- */
+
+test("dünya bir oyunu baştan sona sürdürebilir", () => {
+  let died = null;
+  const world = new World({ death: (r) => (died = r) });
+  world.input = { ...noInput };
+  world.setCharacter(getCharacter("harun"));
+  world.start(false);
+
+  assert.equal(world.state, STATE.PLAY);
+
+  // sağa koş, düzenli zıpla
+  for (let i = 0; i < 2000 && world.state === STATE.PLAY; i++) {
+    world.input.right = i % 60 < 30;
+    world.input.left = i % 60 >= 30;
+    world.input.jumpEdge = world.player.onGround && world.player.power > 0.7;
+    world.update();
+  }
+
+  assert.ok(world.maxFloor > 0, `tırmanmalıydı, kat: ${world.maxFloor}`);
+  assert.ok(world.score > 0, "puan kazanmalıydı");
+  assert.ok(Number.isFinite(world.camY), "kamera sayısal kalmalı");
+});
+
+test("ekranın altına düşünce ölür ve sonuç raporlanır", () => {
+  let died = null;
+  const world = new World({ death: (r) => (died = r) });
+  world.input = { ...noInput };
+  world.start(false);
+
+  // hiç zıplamadan bekle: ekran kayması yok, ölmemeli
+  for (let i = 0; i < 300; i++) world.update();
+  assert.equal(world.state, STATE.PLAY, "8. kattan önce ekran kaymaz");
+
+  // zorla aşağı at
+  world.player.y = world.camY + 5000;
+  world.update();
+
+  assert.equal(world.state, STATE.DEAD);
+  assert.ok(died, "ölüm olayı yayılmalı");
+  assert.equal(typeof died.floor, "number");
+  assert.equal(typeof died.wallBounces, "number");
+  assert.equal(typeof died.maxJumpPower, "number");
+});
+
+test("duraklatma fiziği dondurur", () => {
+  const world = new World({});
+  world.input = { ...noInput, right: true };
+  world.start(false);
+
+  for (let i = 0; i < 30; i++) world.update();
+  world.pause();
+
+  const x = world.player.x;
+  const cam = world.camY;
+  for (let i = 0; i < 60; i++) world.update();
+
+  assert.equal(world.player.x, x, "duraklatılmışken hareket etmemeli");
+  assert.equal(world.camY, cam, "kamera da donmalı");
+
+  world.unpause();
+  assert.equal(world.state, STATE.PLAY);
+});

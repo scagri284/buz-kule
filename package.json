@@ -1,6 +1,6 @@
 {
   "name": "buz-kule",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Momentum tabanlı sonsuz kule tırmanma oyunu. Yatay hızını dikey yüksekliğe çevir.",
   "type": "module",
@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "test": "node --test test/*.test.js",
     "serve:dist": "python -m http.server 5173 --directory dist",
     "lint": "eslint src",
     "format": "prettier --write \"src/**/*.js\"",
