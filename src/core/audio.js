@@ -1,0 +1,198 @@
+/**
+ * Prosedürel ses. Tek bir ses dosyası yok — her efekt WebAudio ile
+ * anlık üretiliyor. Böylece build boyutu değişmiyor, yükleme beklemesi
+ * olmuyor ve efektler parametrik olarak oyunun durumuna tepki verebiliyor
+ * (combo yükseldikçe perde yükseliyor gibi).
+ */
+
+let actx = null;
+let master = null;
+let sfxGain = null;
+let musicGain = null;
+let musicTimer = null;
+let musicStep = 0;
+let enabled = { sound: true, music: true };
+
+/** Tarayıcılar sesi ancak bir kullanıcı hareketinden sonra açar. */
+export function unlock() {
+  if (actx) {
+    if (actx.state === "suspended") actx.resume();
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+
+  actx = new AC();
+  master = actx.createGain();
+  master.gain.value = 0.9;
+  master.connect(actx.destination);
+
+  sfxGain = actx.createGain();
+  sfxGain.gain.value = enabled.sound ? 0.85 : 0;
+  sfxGain.connect(master);
+
+  musicGain = actx.createGain();
+  musicGain.gain.value = enabled.music ? 0.22 : 0;
+  musicGain.connect(master);
+}
+
+export function setEnabled(kind, on) {
+  enabled[kind] = on;
+  if (!actx) return;
+  const g = kind === "sound" ? sfxGain : musicGain;
+  const target = on ? (kind === "sound" ? 0.85 : 0.22) : 0;
+  g.gain.setTargetAtTime(target, actx.currentTime, 0.02);
+}
+
+export function suspend() {
+  if (actx && actx.state === "running") actx.suspend();
+}
+export function resume() {
+  if (actx && actx.state === "suspended") actx.resume();
+}
+
+/* ---------- yapı taşları ---------- */
+
+function tone({ freq, freq2, type = "square", dur = 0.12, vol = 0.3, delay = 0 }) {
+  if (!actx || !enabled.sound) return;
+  const t = actx.currentTime + delay;
+  const osc = actx.createOscillator();
+  const g = actx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  if (freq2) osc.frequency.exponentialRampToValueAtTime(Math.max(freq2, 1), t + dur);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(sfxGain);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+function noise({ dur = 0.09, vol = 0.25, cutoff = 1400, delay = 0 }) {
+  if (!actx || !enabled.sound) return;
+  const t = actx.currentTime + delay;
+  const frames = Math.max(1, Math.floor(actx.sampleRate * dur));
+  const buf = actx.createBuffer(1, frames, actx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < frames; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / frames);
+  const src = actx.createBufferSource();
+  src.buffer = buf;
+  const lp = actx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = cutoff;
+  const g = actx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(lp).connect(g).connect(sfxGain);
+  src.start(t);
+}
+
+/* ---------- oyun efektleri ---------- */
+
+/** power 0..1 — hızlı zıplayış daha tiz ve daha uzun. */
+export function sfxJump(power) {
+  const base = 210 + power * 260;
+  tone({ freq: base, freq2: base * 2.4, type: "square", dur: 0.1 + power * 0.07, vol: 0.16 + power * 0.1 });
+  noise({ dur: 0.05, vol: 0.07, cutoff: 2600 });
+}
+
+export function sfxLand(power) {
+  noise({ dur: 0.08, vol: 0.1 + power * 0.14, cutoff: 700 + power * 900 });
+  tone({ freq: 140, freq2: 70, type: "sine", dur: 0.09, vol: 0.12 });
+}
+
+export function sfxWall(power) {
+  tone({ freq: 480 + power * 220, freq2: 260, type: "triangle", dur: 0.07, vol: 0.12 + power * 0.1 });
+  noise({ dur: 0.04, vol: 0.09, cutoff: 3200 });
+}
+
+/** tier 0 = en yüksek kademe. Yükseldikçe daha uzun arpej. */
+export function sfxCombo(tier, tierCount) {
+  const level = tierCount - tier; // 1..N
+  const root = 330 * Math.pow(1.06, level);
+  const steps = [0, 4, 7, 11, 14, 19];
+  const n = Math.min(3 + Math.floor(level / 2), steps.length);
+  for (let i = 0; i < n; i++) {
+    tone({
+      freq: root * Math.pow(2, steps[i] / 12),
+      type: "square",
+      dur: 0.11,
+      vol: 0.14,
+      delay: i * 0.045,
+    });
+  }
+}
+
+export function sfxComboEnd(floors) {
+  if (floors < 5) return;
+  tone({ freq: 520, freq2: 880, type: "triangle", dur: 0.16, vol: 0.13 });
+}
+
+export function sfxDeath() {
+  tone({ freq: 360, freq2: 60, type: "sawtooth", dur: 0.55, vol: 0.2 });
+  noise({ dur: 0.35, vol: 0.14, cutoff: 900 });
+}
+
+export function sfxUi() {
+  tone({ freq: 660, type: "square", dur: 0.05, vol: 0.1 });
+}
+
+export function sfxRecord() {
+  [0, 4, 7, 12].forEach((s, i) =>
+    tone({ freq: 440 * Math.pow(2, s / 12), type: "square", dur: 0.18, vol: 0.15, delay: i * 0.09 })
+  );
+}
+
+/* ---------- müzik ---------- */
+
+const BASS = [0, 0, 3, 3, 5, 5, 3, 7];
+
+/** intensity 0..1 — yükseldikçe tempo ve parlaklık artar. */
+export function startMusic(getIntensity) {
+  if (!actx || musicTimer) return;
+  const tick = () => {
+    if (!enabled.music || !actx) return;
+    const inten = Math.min(Math.max(getIntensity ? getIntensity() : 0, 0), 1);
+    const t = actx.currentTime;
+    const root = 65.4; // C2
+    const semi = BASS[musicStep % BASS.length];
+    const f = root * Math.pow(2, semi / 12);
+
+    const osc = actx.createOscillator();
+    const g = actx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    osc.connect(g).connect(musicGain);
+    osc.start(t);
+    osc.stop(t + 0.3);
+
+    // yükseklerde ince bir arpej katmanı belirir
+    if (inten > 0.35 && musicStep % 2 === 0) {
+      const o2 = actx.createOscillator();
+      const g2 = actx.createGain();
+      o2.type = "square";
+      o2.frequency.setValueAtTime(f * 8, t);
+      g2.gain.setValueAtTime(0, t);
+      g2.gain.linearRampToValueAtTime(0.08 * inten, t + 0.01);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      o2.connect(g2).connect(musicGain);
+      o2.start(t);
+      o2.stop(t + 0.16);
+    }
+
+    musicStep++;
+    const interval = 340 - inten * 120;
+    musicTimer = setTimeout(tick, interval);
+  };
+  tick();
+}
+
+export function stopMusic() {
+  if (musicTimer) clearTimeout(musicTimer);
+  musicTimer = null;
+  musicStep = 0;
+}
