@@ -1,4 +1,4 @@
-import { W, WALL, MAX_SPEED, COMBO_WINDOW, COLOR } from "../game/config.js";
+import { W, WALL, COMBO_WINDOW, COLOR } from "../game/config.js";
 import { roundRect } from "./renderer.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
@@ -8,7 +8,7 @@ const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
  * Hız çubuğu burada kritik: oyuncu "hızlandıkça yükseğe zıplıyorum"
  * bağlantısını kurmazsa oyunu anlamıyor. Çubuk o bağlantıyı görünür kılıyor.
  */
-export function drawHUD(ctx, world, best) {
+export function drawHUD(ctx, world, best, hint = null) {
   const c = ctx;
 
   c.textAlign = "left";
@@ -31,11 +31,23 @@ export function drawHUD(ctx, world, best) {
   c.fillText("REKOR " + best, W - WALL - 10, 74);
 
   // --- hız çubuğu: mekaniğin görünür hali ---
-  const pw = Math.min(Math.abs(world.player.vx) / MAX_SPEED, 1);
+  const pw = world.player.power;
   const bx = WALL + 10;
   const by = 76;
   const bw = 96;
   const bh = 6;
+
+  // Öğretici bu çubuğu işaret ediyorsa nabız gibi bir halka çiz
+  if (hint === "speedbar") {
+    const pulse = (Math.sin(performance.now() / 260) + 1) / 2;
+    c.save();
+    c.strokeStyle = `rgba(255,179,71,${0.35 + pulse * 0.5})`;
+    c.lineWidth = 2;
+    roundRect(c, bx - 6, by - 6, bw + 12, bh + 12, 8);
+    c.stroke();
+    c.restore();
+  }
+
   c.fillStyle = "rgba(255,255,255,.14)";
   roundRect(c, bx, by, bw, bh, 3);
   c.fill();
