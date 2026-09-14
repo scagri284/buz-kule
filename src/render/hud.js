@@ -1,0 +1,78 @@
+import { W, WALL, MAX_SPEED, COMBO_WINDOW, COLOR } from "../game/config.js";
+import { roundRect } from "./renderer.js";
+
+const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
+
+/**
+ * HUD'un işi sadece bilgi göstermek değil, mekaniği öğretmek.
+ * Hız çubuğu burada kritik: oyuncu "hızlandıkça yükseğe zıplıyorum"
+ * bağlantısını kurmazsa oyunu anlamıyor. Çubuk o bağlantıyı görünür kılıyor.
+ */
+export function drawHUD(ctx, world, best) {
+  const c = ctx;
+
+  c.textAlign = "left";
+  c.fillStyle = COLOR.dim;
+  c.font = `600 12px ${FONT}`;
+  c.fillText("KAT", WALL + 10, 28);
+  c.fillStyle = COLOR.text;
+  c.font = `700 40px ${FONT}`;
+  c.fillText(String(world.maxFloor), WALL + 9, 62);
+
+  c.textAlign = "right";
+  c.fillStyle = COLOR.dim;
+  c.font = `600 12px ${FONT}`;
+  c.fillText("SKOR", W - WALL - 10, 28);
+  c.fillStyle = COLOR.ice;
+  c.font = `700 28px ${FONT}`;
+  c.fillText(String(Math.floor(world.score)), W - WALL - 10, 56);
+  c.fillStyle = "rgba(111,139,160,.85)";
+  c.font = `600 12px ${FONT}`;
+  c.fillText("REKOR " + best, W - WALL - 10, 74);
+
+  // --- hız çubuğu: mekaniğin görünür hali ---
+  const pw = Math.min(Math.abs(world.player.vx) / MAX_SPEED, 1);
+  const bx = WALL + 10;
+  const by = 76;
+  const bw = 96;
+  const bh = 6;
+  c.fillStyle = "rgba(255,255,255,.14)";
+  roundRect(c, bx, by, bw, bh, 3);
+  c.fill();
+  const g = c.createLinearGradient(bx, 0, bx + bw, 0);
+  g.addColorStop(0, COLOR.ice);
+  g.addColorStop(1, COLOR.gold);
+  c.fillStyle = g;
+  roundRect(c, bx, by, Math.max(bw * pw, pw > 0 ? 3 : 0), bh, 3);
+  c.fill();
+  if (pw > 0.92) {
+    c.fillStyle = COLOR.goldHot;
+    c.font = `700 10px ${FONT}`;
+    c.textAlign = "left";
+    c.fillText("MAKSİMUM", bx, by + 18);
+  }
+
+  // --- aktif combo ---
+  if (world.combo.active) {
+    const col = world.combo.color;
+    c.textAlign = "center";
+    c.fillStyle = col;
+    c.font = `700 30px ${FONT}`;
+    c.fillText(world.combo.floors + " KAT", W / 2, 44);
+
+    const cw = 120;
+    const cx = W / 2 - cw / 2;
+    c.fillStyle = "rgba(255,255,255,.12)";
+    roundRect(c, cx, 52, cw, 4, 2);
+    c.fill();
+    c.fillStyle = col;
+    roundRect(c, cx, 52, cw * (world.combo.timer / COMBO_WINDOW), 4, 2);
+    c.fill();
+  }
+
+  // --- tema adı (hangi bölgedesin) ---
+  c.textAlign = "center";
+  c.fillStyle = "rgba(111,139,160,.5)";
+  c.font = `600 10px ${FONT}`;
+  c.fillText(world.themeName.toUpperCase(), W / 2, 16);
+}
