@@ -1,0 +1,142 @@
+/**
+ * Girdi toplama. Klavye, dokunmatik ve gamepad aynı soyut duruma yazar:
+ * oyun mantığı girdinin nereden geldiğini bilmez.
+ *
+ * "Edge" (kenar) kavramı önemli: zıplama tuşa basılı tutulmakla değil,
+ * basıldığı ilk kare ile tetiklenir. Aksi halde yere değer değmez
+ * otomatik zıplama olur.
+ */
+
+export const input = {
+  left: false,
+  right: false,
+  jump: false,
+  jumpEdge: false,
+  anyEdge: false,
+  pauseEdge: false,
+};
+
+const held = { left: false, right: false, jump: false };
+
+function set(key, on) {
+  if (key === "jump" && on && !held.jump) input.jumpEdge = true;
+  if (on && !held[key]) input.anyEdge = true;
+  held[key] = on;
+  input[key] = on;
+}
+
+/** Her kareden sonra çağrılır — kenar bayrakları tek kare yaşar. */
+export function consumeEdges() {
+  input.jumpEdge = false;
+  input.anyEdge = false;
+  input.pauseEdge = false;
+}
+
+export const isTouch =
+  matchMedia("(hover:none)").matches || "ontouchstart" in window;
+
+export function initKeyboard(onUnlock) {
+  window.addEventListener("keydown", (e) => {
+    const c = e.code;
+    if (e.repeat) return;
+    if (c === "ArrowLeft" || c === "KeyA") set("left", true);
+    if (c === "ArrowRight" || c === "KeyD") set("right", true);
+    if (c === "Space" || c === "ArrowUp" || c === "KeyW") {
+      set("jump", true);
+      e.preventDefault();
+    }
+    if (c === "Escape" || c === "KeyP") input.pauseEdge = true;
+    if (c === "Enter") input.anyEdge = true;
+    onUnlock?.();
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const c = e.code;
+    if (c === "ArrowLeft" || c === "KeyA") set("left", false);
+    if (c === "ArrowRight" || c === "KeyD") set("right", false);
+    if (c === "Space" || c === "ArrowUp" || c === "KeyW") set("jump", false);
+  });
+
+  // Pencere odağı giderse basılı tuşlar takılı kalmasın
+  window.addEventListener("blur", () => {
+    set("left", false);
+    set("right", false);
+    set("jump", false);
+  });
+}
+
+export function initTouch(onUnlock) {
+  const bind = (el, key) => {
+    if (!el) return;
+    const on = (e) => {
+      e.preventDefault();
+      set(key, true);
+      el.classList.add("on");
+      onUnlock?.();
+    };
+    const off = (e) => {
+      e.preventDefault();
+      set(key, false);
+      el.classList.remove("on");
+    };
+    el.addEventListener("touchstart", on, { passive: false });
+    el.addEventListener("touchend", off, { passive: false });
+    el.addEventListener("touchcancel", off, { passive: false });
+    el.addEventListener("pointerdown", on);
+    el.addEventListener("pointerup", off);
+    el.addEventListener("pointerleave", off);
+  };
+
+  bind(document.getElementById("btn-left"), "left");
+  bind(document.getElementById("btn-right"), "right");
+  bind(document.getElementById("btn-jump"), "jump");
+}
+
+/**
+ * Gamepad tarayıcıda olay yayınlamaz, her kare yoklanır.
+ * Sol çubuk + D-pad yön, A/X zıplama, Start duraklatma.
+ *
+ * Gamepad durumu klavye/dokunmatikten AYRI tutulur ve sonunda OR'lanır.
+ * Aynı bayrağa yazsalardı, kol takılıyken klavye her karede sıfırlanırdı.
+ */
+const padState = { left: false, right: false, jump: false };
+let padJumpHeld = false;
+let padPauseHeld = false;
+
+export function pollGamepad() {
+  if (!navigator.getGamepads) return;
+
+  let pad = null;
+  for (const p of navigator.getGamepads()) {
+    if (p && p.connected) {
+      pad = p;
+      break;
+    }
+  }
+
+  if (!pad) {
+    padState.left = padState.right = padState.jump = false;
+    padJumpHeld = padPauseHeld = false;
+  } else {
+    const ax = pad.axes[0] || 0;
+    padState.left = ax < -0.35 || !!pad.buttons[14]?.pressed;
+    padState.right = ax > 0.35 || !!pad.buttons[15]?.pressed;
+
+    const jump = !!(pad.buttons[0]?.pressed || pad.buttons[2]?.pressed);
+    if (jump && !padJumpHeld) {
+      input.jumpEdge = true;
+      input.anyEdge = true;
+    }
+    padJumpHeld = jump;
+    padState.jump = jump;
+
+    const start = !!pad.buttons[9]?.pressed;
+    if (start && !padPauseHeld) input.pauseEdge = true;
+    padPauseHeld = start;
+  }
+
+  // Kaynakları birleştir: herhangi biri basılıysa yön basılıdır.
+  input.left = held.left || padState.left;
+  input.right = held.right || padState.right;
+  input.jump = held.jump || padState.jump;
+}

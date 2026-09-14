@@ -1,0 +1,102 @@
+/**
+ * Kalıcı veri. localStorage her ortamda çalışmaz (gizli sekme, engellenmiş
+ * site verisi), bu yüzden her okuma/yazma try/catch içinde ve bellek içi
+ * bir yedeği var — depolama ölse bile oyun çalışmaya devam eder.
+ */
+
+const KEY = "buzkule.v1";
+
+const DEFAULTS = {
+  settings: {
+    sound: true,
+    music: true,
+    haptics: true,
+  },
+  stats: {
+    runs: 0,
+    totalFloors: 0,
+    totalJumps: 0,
+    bestFloor: 0,
+    bestScore: 0,
+    bestCombo: 0,
+    deaths: 0,
+  },
+  scores: [], // { floor, score, combo, at } — en iyi 10
+};
+
+let cache = structuredClone(DEFAULTS);
+let available = true;
+
+function merge(base, patch) {
+  const out = structuredClone(base);
+  for (const k of Object.keys(patch || {})) {
+    if (patch[k] && typeof patch[k] === "object" && !Array.isArray(patch[k])) {
+      out[k] = merge(base[k] || {}, patch[k]);
+    } else if (patch[k] !== undefined) {
+      out[k] = patch[k];
+    }
+  }
+  return out;
+}
+
+export function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) cache = merge(DEFAULTS, JSON.parse(raw));
+    // v0 sürümünden taşıma: eski tekil rekor anahtarı
+    const legacy = localStorage.getItem("buzkule.best");
+    if (legacy && !cache.stats.bestFloor) {
+      cache.stats.bestFloor = parseInt(legacy, 10) || 0;
+      save();
+    }
+  } catch (e) {
+    available = false;
+  }
+  return cache;
+}
+
+export function save() {
+  if (!available) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(cache));
+  } catch (e) {
+    available = false;
+  }
+}
+
+export const data = () => cache;
+export const settings = () => cache.settings;
+export const stats = () => cache.stats;
+export const scores = () => cache.scores;
+
+export function setSetting(key, value) {
+  cache.settings[key] = value;
+  save();
+}
+
+/** Bir oyunun sonucunu kaydeder, yeni rekor olup olmadığını döndürür. */
+export function recordRun({ floor, score, combo, jumps }) {
+  const s = cache.stats;
+  s.runs += 1;
+  s.deaths += 1;
+  s.totalFloors += floor;
+  s.totalJumps += jumps;
+
+  const newFloorRecord = floor > s.bestFloor;
+  const newScoreRecord = score > s.bestScore;
+  if (newFloorRecord) s.bestFloor = floor;
+  if (newScoreRecord) s.bestScore = score;
+  if (combo > s.bestCombo) s.bestCombo = combo;
+
+  cache.scores.push({ floor, score, combo, at: Date.now() });
+  cache.scores.sort((a, b) => b.score - a.score);
+  cache.scores = cache.scores.slice(0, 10);
+
+  save();
+  return { newFloorRecord, newScoreRecord };
+}
+
+export function resetAll() {
+  cache = structuredClone(DEFAULTS);
+  save();
+}
