@@ -2,20 +2,27 @@
   "name": "Buz Kule",
   "short_name": "Buz Kule",
   "description": "Momentum tabanlı sonsuz kule tırmanma oyunu.",
-  "start_url": "../index.html",
-  "scope": "../",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "fullscreen",
   "orientation": "portrait",
   "background_color": "#071018",
   "theme_color": "#071018",
   "categories": ["games", "arcade"],
   "lang": "tr",
+  "dir": "ltr",
   "icons": [
     {
-      "src": "icon.svg",
+      "src": "./icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ]
 }

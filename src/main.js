@@ -282,3 +282,14 @@ const go = () => {
 // Fontlar yüklenmeden çizersek ilk kare yanlış yazı tipiyle görünür
 if (document.fonts?.ready) document.fonts.ready.then(go).catch(go);
 else go();
+
+/* ---------- çevrimdışı ---------- */
+
+// Oyunun açılışını bloklamasın diye load sonrasına bırakılıyor.
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      /* dosya yoksa veya kapsam dışıysa oyun yine çalışır */
+    });
+  });
+}
