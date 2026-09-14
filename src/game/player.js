@@ -11,14 +11,43 @@ import {
  * de bu yüzden var — dar bir alanda hız biriktirmenin yolu.
  */
 
+const NEUTRAL = { accel: 1, maxSpeed: 1, jump: 1, gndFriction: 1, airFriction: 1 };
+
 export class Player {
   constructor() {
     this.w = 22;
     this.h = 30;
+    this.mods = NEUTRAL;
+    this.look = null;
     this.reset();
   }
 
+  /**
+   * Karakterin fizik çarpanlarını uygular.
+   * Sürtünme çarpanı doğrudan değil, 1'e olan uzaklık üzerinden ölçekleniyor:
+   * 0.905 * 1.04 = 0.941 gibi bir değer "biraz daha kaygan" demek, ama
+   * 1'i geçerse hızlanan bir cisim oluşur. Bu yüzden 0.995'te kırpılıyor.
+   */
+  setCharacter(char) {
+    this.mods = { ...NEUTRAL, ...(char?.mods || {}) };
+    this.look = char?.look || null;
+    this.maxSpeed = MAX_SPEED * this.mods.maxSpeed;
+    this.gndFriction = Math.min(FRIC_GND * this.mods.gndFriction, 0.985);
+    this.airFriction = Math.min(FRIC_AIR * this.mods.airFriction, 0.995);
+
+    // Yerdeki denge hızı: v = a·f / (1−f)
+    // Sürtünme her karede hızı kırptığı için yerde ulaşılabilecek bir tavan
+    // var ve bu tavan MAX_SPEED'in çok altında. `power` bu gerçek tavana
+    // göre ölçülüyor — aksi halde hız çubuğu hiç dolmaz ve "tam hızda zıpla"
+    // türü hedefler ulaşılamaz olur. Zıplama yüksekliği hâlâ ham hıza bağlı,
+    // yani hızlı karakter yine daha yükseğe çıkıyor.
+    const a = ACCEL * this.mods.accel;
+    const terminal = (a * this.gndFriction) / (1 - this.gndFriction);
+    this.groundTerminal = Math.max(0.001, Math.min(this.maxSpeed, terminal));
+  }
+
   reset() {
+    if (!this.maxSpeed) this.setCharacter(null);
     this.x = W / 2;
     this.y = GROUND_Y - this.h / 2;
     this.px = this.x;
@@ -32,11 +61,13 @@ export class Player {
     this.jumpFrom = 0;
     this.runPhase = 0;
     this.jumpCount = 0;
+    this.wallBounces = 0;
+    this.maxJumpPower = 0;
   }
 
-  /** 0..1 — hız göstergesi ve ses/efekt şiddeti için. */
+  /** 0..1 — yerde ulaşılabilir azami hıza oranla. Gösterge ve efekt şiddeti. */
   get power() {
-    return Math.min(Math.abs(this.vx) / MAX_SPEED, 1);
+    return Math.min(Math.abs(this.vx) / this.groundTerminal, 1);
   }
 
   /**
@@ -50,18 +81,19 @@ export class Player {
 
     // --- yatay ---
     let ax = 0;
-    if (input.left) ax -= ACCEL;
-    if (input.right) ax += ACCEL;
+    if (input.left) ax -= ACCEL * this.mods.accel;
+    if (input.right) ax += ACCEL * this.mods.accel;
     this.vx += ax;
-    this.vx *= this.onGround ? FRIC_GND : FRIC_AIR;
-    this.vx = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, this.vx));
+    this.vx *= this.onGround ? this.gndFriction : this.airFriction;
+    this.vx = Math.max(-this.maxSpeed, Math.min(this.maxSpeed, this.vx));
     if (Math.abs(this.vx) < 0.06) this.vx = 0;
     if (this.vx !== 0) this.face = this.vx > 0 ? 1 : -1;
 
     // --- zıplama: hız yüksekliğe dönüşür ---
     if (input.jumpEdge && this.onGround) {
       const power = this.power;
-      this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED);
+      if (power > this.maxJumpPower) this.maxJumpPower = power;
+      this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED) * this.mods.jump;
       this.onGround = false;
       this.jumpFrom = this.lastFloor;
       this.squash = 0.72;
@@ -83,6 +115,7 @@ export class Player {
       this.x = WALL + half;
       if (this.vx < -1.2) {
         this.vx = -this.vx * WALL_KEEP;
+        this.wallBounces++;
         events.wallHit = this.power;
       } else {
         this.vx = Math.abs(this.vx) * 0.4;
@@ -91,6 +124,7 @@ export class Player {
       this.x = W - WALL - half;
       if (this.vx > 1.2) {
         this.vx = -this.vx * WALL_KEEP;
+        this.wallBounces++;
         events.wallHit = this.power;
       } else {
         this.vx = -Math.abs(this.vx) * 0.4;
