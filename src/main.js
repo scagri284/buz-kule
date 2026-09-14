@@ -1,8 +1,14 @@
 import { W, H, COMBO_TIERS } from "./game/config.js";
 import { World, STATE } from "./game/world.js";
-import { Renderer } from "./render/renderer.js";
+import { Renderer, drawTutorial } from "./render/renderer.js";
 import { drawHUD } from "./render/hud.js";
-import { drawMenu, drawPause, drawDead, drawSettings, drawScores } from "./ui/screens.js";
+import {
+  drawMenu, drawPause, drawDead, drawSettings, drawScores,
+  drawCharacters, drawAchievements,
+} from "./ui/screens.js";
+import { getCharacter, newlyUnlocked } from "./game/characters.js";
+import { evaluate as evalAchievements, updateStreak } from "./game/achievements.js";
+import { buildCard, shareCard } from "./core/share.js";
 import { createLoop } from "./core/loop.js";
 import { input, consumeEdges, initKeyboard, initTouch, pollGamepad, isTouch } from "./core/input.js";
 import * as store from "./core/storage.js";
@@ -18,11 +24,14 @@ const pad = document.getElementById("pad");
 
 if (isTouch) document.body.classList.add("touch");
 
-let screen = "menu"; // menu | game | settings | scores
+let screen = "menu"; // menu | game | settings | scores | characters | achievements
 let regions = [];
 let lastRun = null;
 let diedAt = 0;
 let audioReady = false;
+let shareState = null;
+let lastUnlocks = [];
+let lastRunResult = null;
 
 function unlockAudio() {
   if (audioReady) return;
@@ -57,11 +66,31 @@ const world = new World({
   themeChange() {
     audio.sfxRecord();
   },
+  tutorialDone() {
+    store.markTutorialDone();
+  },
   death(result) {
     audio.sfxDeath();
     platform.haptic.death();
     audio.stopMusic();
+
+    const before = structuredClone(store.stats());
     lastRun = store.recordRun(result);
+    lastRunResult = result;
+
+    // Seri, istatistikler kaydedildikten sonra güncellenir
+    updateStreak(store.stats());
+    store.save();
+
+    // Yeni açılanlar: karakterler + başarımlar
+    const chars = newlyUnlocked(before, store.stats());
+    const fresh = evalAchievements(store.stats(), store.achievements(), result);
+    if (fresh.length) store.grantAchievements(fresh.map((a) => a.id));
+
+    lastUnlocks = [...chars.map((c) => c.name), ...fresh.map((a) => a.name)];
+    if (lastUnlocks.length) audio.sfxRecord();
+
+    shareState = null;
     diedAt = performance.now();
     platform.releaseWakeLock();
   },
@@ -72,12 +101,43 @@ world.input = input;
 
 function startGame() {
   unlockAudio();
-  world.start();
+  world.setCharacter(getCharacter(store.character()));
+  // Öğretici yalnızca ilk oyunda, bir kez
+  world.start(!store.tutorialDone());
   screen = "game";
   lastRun = null;
+  lastUnlocks = [];
+  shareState = null;
   loop.resync();
   platform.requestWakeLock();
   if (store.settings().music) audio.startMusic(() => world.intensity);
+}
+
+async function doShare() {
+  if (!lastRunResult) return;
+  shareState = { ok: true, text: "Kart hazırlanıyor…" };
+  try {
+    const card = buildCard({
+      floor: lastRunResult.floor,
+      score: lastRunResult.score,
+      combo: lastRunResult.combo,
+      jumps: lastRunResult.jumps,
+      character: world.character,
+      theme: world.theme,
+      streak: store.stats().streak ?? 0,
+    });
+    const res = await shareCard(card, lastRunResult);
+    const msg = {
+      shared: { ok: true, text: "Paylaşıldı" },
+      downloaded: { ok: true, text: "Kart indirildi" },
+      opened: { ok: true, text: "Kart yeni sekmede açıldı" },
+      cancelled: { ok: true, text: "" },
+      failed: { ok: false, text: "Paylaşım bu cihazda desteklenmiyor" },
+    };
+    shareState = msg[res] || msg.failed;
+  } catch (e) {
+    shareState = { ok: false, text: "Kart oluşturulamadı" };
+  }
 }
 
 function toMenu() {
@@ -102,6 +162,24 @@ function doAction(action) {
   }
   if (action === "scores") {
     screen = "scores";
+    return;
+  }
+  if (action === "characters") {
+    screen = "characters";
+    return;
+  }
+  if (action === "achievements") {
+    screen = "achievements";
+    return;
+  }
+  if (action === "share") {
+    doShare();
+    return;
+  }
+  if (action.startsWith("pick:")) {
+    const id = action.slice(5);
+    store.setCharacter(id);
+    world.setCharacter(getCharacter(id));
     return;
   }
   if (action === "wipe") {
@@ -223,6 +301,10 @@ function render(alpha) {
     regions = drawSettings(c, { settings: store.settings() });
   } else if (screen === "scores") {
     regions = drawScores(c, { scores: store.scores(), stats: st });
+  } else if (screen === "characters") {
+    regions = drawCharacters(c, { stats: st, selectedId: store.character() });
+  } else if (screen === "achievements") {
+    regions = drawAchievements(c, { unlockedIds: store.achievements(), stats: st });
   } else if (screen === "menu") {
     regions = drawMenu(c, { stats: st, isTouch });
   } else if (world.state === STATE.PAUSED) {
@@ -234,9 +316,12 @@ function render(alpha) {
       lastRun,
       isTouch,
       canRestart: performance.now() - diedAt > 600,
+      shareState,
+      unlocks: lastUnlocks,
     });
   } else {
-    drawHUD(c, world, st.bestFloor);
+    drawHUD(c, world, st.bestFloor, world.tutorial.hint);
+    drawTutorial(c, world.tutorial.text(isTouch), world.tutorial.progress, world.tutorial.fade);
   }
 
   renderer.end();

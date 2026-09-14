@@ -1,5 +1,7 @@
 import { W, H, COLOR } from "../game/config.js";
-import { roundRect } from "../render/renderer.js";
+import { roundRect, drawCharacterPreview } from "../render/renderer.js";
+import { CHARACTERS, isUnlocked, unlockLabel } from "../game/characters.js";
+import { ACHIEVEMENTS } from "../game/achievements.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 const DISPLAY = "'Bungee', Impact, sans-serif";
@@ -92,16 +94,26 @@ export function drawMenu(c, { stats, isTouch }) {
   if (stats.bestFloor > 0) {
     c.fillStyle = COLOR.text;
     c.font = `700 18px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.55);
+    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.53);
     c.fillStyle = COLOR.dim;
     c.font = `600 13px ${FONT}`;
-    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, H * 0.55 + 20);
+    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, H * 0.53 + 19);
+  }
+
+  // günlük seri — geri dönme sebebi, o yüzden menüde görünür yerde
+  if ((stats.streak ?? 0) > 1) {
+    c.fillStyle = COLOR.gold;
+    c.font = `700 15px ${FONT}`;
+    c.fillText("🔥 " + stats.streak + " GÜN ÜST ÜSTE", W / 2, H * 0.53 + 40);
   }
 
   const bw = 200;
-  button(c, regions, { x: W / 2 - bw / 2, y: H * 0.63, w: bw, h: 48, label: "OYNA", action: "play", accent: true });
-  button(c, regions, { x: W / 2 - bw / 2, y: H * 0.63 + 58, w: 96, h: 38, label: "AYARLAR", action: "settings", small: true });
-  button(c, regions, { x: W / 2 + 4, y: H * 0.63 + 58, w: 96, h: 38, label: "SKORLAR", action: "scores", small: true });
+  const by = H * 0.62;
+  button(c, regions, { x: W / 2 - bw / 2, y: by, w: bw, h: 48, label: "OYNA", action: "play", accent: true });
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 56, w: bw, h: 38, label: "KARAKTER", action: "characters" });
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 102, w: 63, h: 34, label: "AYAR", action: "settings", small: true });
+  button(c, regions, { x: W / 2 - 31, y: by + 102, w: 63, h: 34, label: "SKOR", action: "scores", small: true });
+  button(c, regions, { x: W / 2 + 37, y: by + 102, w: 63, h: 34, label: "ÖDÜL", action: "achievements", small: true });
 
   c.globalAlpha = blink();
   c.fillStyle = COLOR.goldHot;
@@ -138,7 +150,7 @@ export function drawPause(c, { world }) {
 
 /* ================= ÖLÜM ================= */
 
-export function drawDead(c, { world, stats, lastRun, isTouch, canRestart }) {
+export function drawDead(c, { world, stats, lastRun, isTouch, canRestart, shareState, unlocks }) {
   const regions = [];
   veil(c, 0.86);
 
@@ -174,27 +186,175 @@ export function drawDead(c, { world, stats, lastRun, isTouch, canRestart }) {
   if (lastRun?.newFloorRecord) {
     c.fillStyle = COLOR.gold;
     c.font = `14px ${DISPLAY}`;
-    c.fillText("YENİ REKOR!", W / 2, H * 0.6);
+    c.fillText("YENİ REKOR!", W / 2, H * 0.58);
   } else {
     c.fillStyle = COLOR.dim;
     c.font = `600 14px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.6);
+    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.58);
+  }
+
+  // Bu oyunda açılanlar — ödülü hemen göstermek geri dönüşü besliyor
+  if (unlocks?.length) {
+    c.fillStyle = COLOR.ice;
+    c.font = `600 12px ${FONT}`;
+    const line = unlocks.slice(0, 2).join("  ·  ");
+    c.fillText("AÇILDI:  " + line, W / 2, H * 0.62);
   }
 
   if (canRestart) {
     const bw = 190;
-    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.67, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
-    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.67 + 56, w: bw, h: 38, label: "ANA MENÜ", action: "menu", small: true });
+    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.66, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
+    // Paylaşım butonu tekrar-oynadan hemen sonra: oyuncu en heyecanlı anda burada
+    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.66 + 54, w: 92, h: 38, label: "PAYLAŞ", action: "share", small: true });
+    button(c, regions, { x: W / 2 + 2, y: H * 0.66 + 54, w: 92, h: 38, label: "MENÜ", action: "menu", small: true });
+
+    if (shareState) {
+      c.textAlign = "center";
+      c.fillStyle = shareState.ok ? COLOR.ice : COLOR.danger;
+      c.font = `600 12px ${FONT}`;
+      c.fillText(shareState.text, W / 2, H * 0.66 + 110);
+    }
 
     c.globalAlpha = blink();
     c.fillStyle = COLOR.goldHot;
     c.font = `11px ${DISPLAY}`;
     c.textAlign = "center";
-    c.fillText(isTouch ? "DOKUN" : "BOŞLUK", W / 2, H * 0.87);
+    c.fillText(isTouch ? "DOKUN" : "BOŞLUK", W / 2, H * 0.9);
     c.globalAlpha = 1;
   }
 
   return regions;
+}
+
+/* ================= KARAKTER SEÇİMİ ================= */
+
+export function drawCharacters(c, { stats, selectedId }) {
+  const regions = [];
+  veil(c, 0.92);
+
+  c.textAlign = "center";
+  c.fillStyle = COLOR.ice;
+  c.font = `22px ${DISPLAY}`;
+  c.fillText("KARAKTER", W / 2, H * 0.11);
+
+  const rowH = 82;
+  const x = 30;
+  const w = W - 60;
+  let y = H * 0.16;
+
+  for (const ch of CHARACTERS) {
+    const open = isUnlocked(ch, stats);
+    const selected = ch.id === selectedId;
+
+    c.fillStyle = selected ? "rgba(255,179,71,.13)" : "rgba(255,255,255,.045)";
+    roundRect(c, x, y, w, rowH - 10, 12);
+    c.fill();
+    c.strokeStyle = selected ? "rgba(255,179,71,.6)" : "rgba(168,229,240,.16)";
+    c.lineWidth = selected ? 2 : 1;
+    c.stroke();
+
+    drawCharacterPreview(c, x + 42, y + 34, ch.look, 1.05, !open);
+
+    c.textAlign = "left";
+    if (open) {
+      c.fillStyle = selected ? COLOR.goldHot : COLOR.text;
+      c.font = `700 19px ${FONT}`;
+      c.fillText(ch.name, x + 78, y + 24);
+
+      c.fillStyle = selected ? COLOR.gold : COLOR.ice;
+      c.font = `600 11px ${FONT}`;
+      c.fillText(ch.tag.toUpperCase(), x + 78 + c.measureText(ch.name).width + 34, y + 23);
+
+      c.fillStyle = COLOR.dim;
+      c.font = `600 12px ${FONT}`;
+      wrapText(c, ch.desc, x + 78, y + 42, w - 96, 14, 2);
+
+      regions.push({ x, y, w, h: rowH - 10, action: "pick:" + ch.id });
+    } else {
+      c.fillStyle = "rgba(111,139,160,.7)";
+      c.font = `700 19px ${FONT}`;
+      c.fillText("🔒 Kilitli", x + 78, y + 28);
+      c.fillStyle = COLOR.gold;
+      c.font = `600 13px ${FONT}`;
+      c.fillText(unlockLabel(ch), x + 78, y + 48);
+    }
+
+    y += rowH;
+  }
+
+  button(c, regions, { x: W / 2 - 95, y: H * 0.88, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+  return regions;
+}
+
+/* ================= BAŞARIMLAR ================= */
+
+export function drawAchievements(c, { unlockedIds, stats }) {
+  const regions = [];
+  veil(c, 0.92);
+
+  c.textAlign = "center";
+  c.fillStyle = COLOR.ice;
+  c.font = `20px ${DISPLAY}`;
+  c.fillText("BAŞARIMLAR", W / 2, H * 0.09);
+
+  c.fillStyle = COLOR.gold;
+  c.font = `700 14px ${FONT}`;
+  c.fillText(`${unlockedIds.length} / ${ACHIEVEMENTS.length}`, W / 2, H * 0.09 + 20);
+
+  const x = 26;
+  const w = W - 52;
+  let y = H * 0.16;
+  const rowH = 40;
+
+  for (const a of ACHIEVEMENTS) {
+    const got = unlockedIds.includes(a.id);
+
+    c.fillStyle = got ? "rgba(255,179,71,.10)" : "rgba(255,255,255,.035)";
+    roundRect(c, x, y, w, rowH - 6, 8);
+    c.fill();
+
+    c.textAlign = "left";
+    c.fillStyle = got ? COLOR.goldHot : "rgba(111,139,160,.75)";
+    c.font = `700 14px ${FONT}`;
+    c.fillText((got ? "★ " : "☆ ") + a.name, x + 10, y + 17);
+
+    c.fillStyle = got ? "rgba(219,238,247,.65)" : "rgba(111,139,160,.5)";
+    c.font = `600 11px ${FONT}`;
+    c.fillText(a.desc, x + 10, y + 30);
+
+    y += rowH;
+  }
+
+  c.textAlign = "center";
+  c.fillStyle = COLOR.dim;
+  c.font = `600 11px ${FONT}`;
+  c.fillText(
+    `En uzun seri: ${stats.bestStreak ?? 0} gün  ·  ${stats.totalWallBounces ?? 0} duvar sekmesi`,
+    W / 2,
+    H * 0.88
+  );
+
+  button(c, regions, { x: W / 2 - 95, y: H * 0.91, w: 190, h: 38, label: "GERİ", action: "menu", accent: true });
+  return regions;
+}
+
+/** Basit sözcük kaydırma — açıklama metinleri kutudan taşmasın. */
+function wrapText(c, text, x, y, maxW, lineH, maxLines) {
+  const words = text.split(" ");
+  let line = "";
+  let lines = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? line + " " + words[i] : words[i];
+    if (c.measureText(test).width > maxW && line) {
+      c.fillText(line, x, y + lines * lineH);
+      lines++;
+      if (lines >= maxLines) return;
+      line = words[i];
+    } else {
+      line = test;
+    }
+  }
+  if (line && lines < maxLines) c.fillText(line, x, y + lines * lineH);
 }
 
 /* ================= AYARLAR ================= */

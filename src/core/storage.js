@@ -16,12 +16,19 @@ const DEFAULTS = {
     runs: 0,
     totalFloors: 0,
     totalJumps: 0,
+    totalWallBounces: 0,
     bestFloor: 0,
     bestScore: 0,
     bestCombo: 0,
     deaths: 0,
+    streak: 0,
+    bestStreak: 0,
+    lastPlayDate: null,
   },
   scores: [], // { floor, score, combo, at } — en iyi 10
+  character: "harun",
+  achievements: [], // kazanılan başarım id'leri
+  tutorialDone: false,
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -74,13 +81,33 @@ export function setSetting(key, value) {
   save();
 }
 
+export const character = () => cache.character;
+export const achievements = () => cache.achievements;
+
+export function setCharacter(id) {
+  cache.character = id;
+  save();
+}
+
+export function markTutorialDone() {
+  cache.tutorialDone = true;
+  save();
+}
+export const tutorialDone = () => cache.tutorialDone;
+
+export function grantAchievements(ids) {
+  for (const id of ids) if (!cache.achievements.includes(id)) cache.achievements.push(id);
+  save();
+}
+
 /** Bir oyunun sonucunu kaydeder, yeni rekor olup olmadığını döndürür. */
-export function recordRun({ floor, score, combo, jumps }) {
+export function recordRun({ floor, score, combo, jumps, wallBounces = 0 }) {
   const s = cache.stats;
   s.runs += 1;
   s.deaths += 1;
   s.totalFloors += floor;
   s.totalJumps += jumps;
+  s.totalWallBounces += wallBounces;
 
   const newFloorRecord = floor > s.bestFloor;
   const newScoreRecord = score > s.bestScore;

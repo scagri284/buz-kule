@@ -7,6 +7,8 @@ import { Player } from "./player.js";
 import { Tower } from "./tower.js";
 import { Combo } from "./combo.js";
 import { Particles, Popups, SpeedLines } from "./particles.js";
+import { Tutorial } from "./tutorial.js";
+import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
 
 /**
  * Oyun durumunun sahibi. Girdi alır, fiziği ilerletir, olay yayar.
@@ -31,11 +33,19 @@ export class World {
     this.speedLines = new SpeedLines();
     this.on = handlers;
     this.state = STATE.MENU;
+    this.character = getCharacter(DEFAULT_CHARACTER);
+    this.tutorial = new Tutorial(false);
     this.reset();
+  }
+
+  setCharacter(char) {
+    this.character = char;
+    this.player.setCharacter(char);
   }
 
   reset() {
     this.player.reset();
+    this.player.setCharacter(this.character);
     this.tower.reset();
     this.combo.reset();
     this.particles.clear();
@@ -50,10 +60,12 @@ export class World {
     this.frames = 0;
     this.theme = themeFor(0);
     this.themeName = this.theme.name;
+    this.tutorialBigJump = false;
   }
 
-  start() {
+  start(withTutorial = false) {
     this.reset();
+    this.tutorial = new Tutorial(withTutorial);
     this.state = STATE.PLAY;
   }
 
@@ -74,6 +86,8 @@ export class World {
       score: Math.floor(this.score),
       combo: this.combo.best,
       jumps: this.player.jumpCount,
+      wallBounces: this.player.wallBounces,
+      maxJumpPower: this.player.maxJumpPower,
     });
   }
 
@@ -95,6 +109,7 @@ export class World {
     // --- olayları ses/titreşim katmanına ilet ---
     if (ev.jumped !== null) {
       this.particles.burst(this.player.x, this.player.y + this.player.h / 2, this.theme.ice[1], 4 + Math.round(ev.jumped * 8));
+      if (ev.jumped > 0.55) this.tutorialBigJump = true;
       this.on.jump?.(ev.jumped);
     }
     if (ev.wallHit !== null) {
@@ -134,6 +149,12 @@ export class World {
         this.player.y + (Math.random() - 0.5) * 26,
         -this.player.face
       );
+    }
+
+    // --- öğretici ---
+    if (this.tutorial.active) {
+      const justFinished = this.tutorial.update(this, this.frames);
+      if (justFinished) this.on.tutorialDone?.();
     }
 
     // --- düşerek ölüm ---
