@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#071018"/>
+      <stop offset="1" stop-color="#102438"/>
+    </linearGradient>
+    <linearGradient id="ice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cdf2fa"/>
+      <stop offset="0.4" stop-color="#a8e5f0"/>
+      <stop offset="1" stop-color="#5fc8de"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <rect x="0" y="0" width="34" height="512" fill="#0d1f30"/>
+  <rect x="478" y="0" width="34" height="512" fill="#0d1f30"/>
+  <rect x="96" y="404" width="230" height="26" rx="4" fill="url(#ice)"/>
+  <rect x="214" y="300" width="230" height="26" rx="4" fill="url(#ice)"/>
+  <rect x="70" y="196" width="220" height="26" rx="4" fill="url(#ice)"/>
+  <rect x="236" y="92" width="200" height="26" rx="4" fill="#ffb347"/>
+  <g transform="translate(150 150)">
+    <ellipse cx="0" cy="44" rx="26" ry="6" fill="rgba(0,0,0,.35)"/>
+    <rect x="-18" y="-4" width="36" height="34" rx="7" fill="#e8543f"/>
+    <circle cx="0" cy="-26" r="27" fill="#f5c9a0"/>
+    <path d="M -28 -28 A 28 28 0 0 1 28 -28 Z" fill="#2f6f8f"/>
+    <rect x="-6" y="-34" width="36" height="7" rx="2" fill="#2f6f8f"/>
+    <circle cx="10" cy="-24" r="4" fill="#12263a"/>
+  </g>
+</svg>
