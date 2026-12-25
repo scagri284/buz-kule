@@ -1,7 +1,8 @@
 import {
   H, GROUND_Y, MAX_SPEED,
   SCROLL_START_FLOOR, SCROLL_BASE, SCROLL_PER_STAGE, SCROLL_MAX, STAGE_SIZE,
-  STORM_PUSH_FRAMES, COMBO_TIERS, themeFor, floorStyleFor,
+  STORM_PUSH_FRAMES, SHIELD_RESCUE_VY, PORTAL_COOLDOWN, FEVER_COMBO_FLOORS,
+  COMBO_TIERS, themeFor, floorStyleFor,
 } from "./config.js";
 import { Player } from "./player.js";
 import { Tower, seedFromDate } from "./tower.js";
@@ -100,6 +101,10 @@ export class World {
     this.continued = false;        // bu oyunda devam hakkı kullanıldı mı (en fazla 1)
     this.continueFreezeFrames = 0; // devam sonrası ekran kaymama süresi (kare)
     this.stormPushTimer = 0;       // Sıcak Fener fırtınayı geri itme süresi (kare)
+    this.hasShield = false;        // tek kullanımlık Buz Kalkanı aktif mi (düşünce 1 kez kurtarır)
+    this.portalCooldown = 0;       // portal geçişi sonrası kısa bekleme (kare)
+    this.lastMilestone = 0;        // geçilen son 50'lik Zirve Kemeri katı
+    this.deathSlowTimer = 0;       // düşüş sonrası kısa ağır çekim görsel sayacı
     this.recordFloor = Math.max(0, Math.floor(Number(opts.recordFloor) || 0));
     this.recordBroken = false;     // canlı rekor çizgisi geçildi mi
     this.openingQuote = {
@@ -186,6 +191,7 @@ export class World {
       this.bankCombo(bonus, false);
     }
     this.state = STATE.DEAD;
+    this.deathSlowTimer = 22; // ~0.36 sn yumuşak ağır çekim ölüm efekti
     this.shake = 16;
     this.particles.burst(this.player.x, this.player.y, "#ff5a5f", 26);
 
@@ -219,6 +225,11 @@ export class World {
   /** Müzik yoğunluğu ve arka plan için 0..1 ilerleme. */
   get intensity() {
     return Math.min(this.maxFloor / 250, 1);
+  }
+
+  /** 10+ kat combo'da Coşku (Fever) aurası açılır. */
+  get fever() {
+    return this.combo.active && this.combo.floors >= FEVER_COMBO_FLOORS;
   }
 
   update() {
@@ -363,6 +374,56 @@ export class World {
       this.on.lantern?.();
     }
 
+    // --- Tek Kullanımlık Buz Kalkanı: düşüş anında 1 kez otomatik yukarı kurtarır ---
+    const shield = this.tower.collectShield(
+      this.player.x,
+      this.player.y,
+      this.player.w / 2,
+      this.player.h / 2
+    );
+    if (shield) {
+      const had = this.hasShield;
+      this.hasShield = true;
+      this.player.refreshDash();
+      this.flash = { color: "#7ef2ff", alpha: 0.14 };
+      this.particles.burst(shield.x, shield.y, "#7ef2ff", 16);
+      this.shockwaves.spawn(shield.x, shield.y, "#7ef2ff", { maxR: 44, lineW: 2.4 });
+      this.popups.add(had ? "KALKAN YENİLENDİ!" : "BUZ KALKANI!", "#7ef2ff", false);
+      this.on.shield?.();
+    }
+
+    // --- Hız Kapısı (Portal Çifti): hızı koruyarak eş halkadan fırlatır ---
+    if (this.portalCooldown > 0) this.portalCooldown--;
+    if (this.portalCooldown === 0) {
+      const portal = this.tower.hitPortal(
+        this.player.x,
+        this.player.y,
+        this.player.w / 2,
+        this.player.h / 2
+      );
+      if (portal) {
+        this.particles.burst(portal.from.x, portal.from.y, "#c792ff", 14);
+        this.shockwaves.spawn(portal.from.x, portal.from.y, "#c792ff", { maxR: 38, lineW: 2.4 });
+        this.player.x = portal.to.x;
+        this.player.y = portal.to.y;
+        this.player.px = portal.to.x;
+        this.player.py = portal.to.y;
+        this.player.vy = Math.min(this.player.vy, -9.5);
+        this.player.onGround = false;
+        this.player.groundFloor = null;
+        this.player.diving = false;
+        this.player.jumpedThisAir = true;
+        this.player.refreshDash();
+        this.portalCooldown = PORTAL_COOLDOWN;
+        this.shake = Math.max(this.shake, 4);
+        this.flash = { color: "#c792ff", alpha: 0.15 };
+        this.particles.burst(portal.to.x, portal.to.y, "#7ef2ff", 16);
+        this.shockwaves.spawn(portal.to.x, portal.to.y, "#7ef2ff", { maxR: 44, lineW: 2.6 });
+        this.popups.add("PORTAL GEÇİŞİ!", "#d4b3ff", false);
+        this.on.portal?.();
+      }
+    }
+
     // --- combo süresi ---
     const expired = this.combo.tick();
     if (expired > 0) {
@@ -440,8 +501,31 @@ export class World {
       if (justFinished) this.on.tutorialDone?.();
     }
 
-    // --- düşerek ölüm ---
-    if (this.player.y - this.player.h / 2 > this.camY + H + 20) this.die();
+    // --- düşerek ölüm (Buz Kalkanı varsa 1 kez otomatik yukarı fırlatıp kurtarır!) ---
+    if (this.player.y - this.player.h / 2 > this.camY + H + 20) {
+      if (this.hasShield) {
+        this.hasShield = false;
+        this.player.y = this.camY + H - 36;
+        this.player.py = this.player.y;
+        this.player.vy = SHIELD_RESCUE_VY;
+        this.player.onGround = false;
+        this.player.groundFloor = null;
+        this.player.diving = false;
+        this.player.jumpedThisAir = true;
+        this.player.dashReady = true;
+        this.player.spinAngle = 0.01;
+        this.player.spinSpeed = (Math.PI * 2) / 18;
+        this.stormPushTimer = Math.max(this.stormPushTimer, 45);
+        this.shake = Math.max(this.shake, 7);
+        this.flash = { color: "#7ef2ff", alpha: 0.28 };
+        this.particles.burst(this.player.x, this.player.y, "#7ef2ff", 24);
+        this.shockwaves.spawn(this.player.x, this.player.y, "#7ef2ff", { maxR: 60, lineW: 3 });
+        this.popups.add("KALKAN KURTARDI!", "#7ef2ff", true);
+        this.on.shieldSave?.();
+      } else {
+        this.die();
+      }
+    }
 
     this.decay();
   }
@@ -491,6 +575,18 @@ export class World {
         this.popups.add(st.name.toUpperCase() + " TABANI", st.accent, false);
       }
 
+      // Her 50. katta Zirve Kemeri geçiş kutlaması
+      const milestone = Math.floor(this.maxFloor / 50) * 50;
+      if (milestone >= 50 && milestone > this.lastMilestone) {
+        this.lastMilestone = milestone;
+        this.flash = { color: "#ffd98a", alpha: 0.24 };
+        this.particles.burst(this.player.x, this.player.y, "#ffd700", 18);
+        this.particles.burst(this.player.x, this.player.y, "#a8e5f0", 14);
+        this.shockwaves.spawn(this.player.x, this.player.y, "#ffd700", { maxR: 58, lineW: 2.8 });
+        this.popups.add(`${milestone}. KAT ZİRVE KEMERİ!`, "#ffd98a", true);
+        this.on.milestone?.(milestone);
+      }
+
       const th = themeFor(this.maxFloor);
       if (th.name !== this.themeName) {
         this.themeName = th.name;
@@ -505,6 +601,19 @@ export class World {
   }
 
   decay() {
+    // Ölüm sonrası ilk ~0.36 sn parçacıklar yavaşlatılarak sinematik ağır çekim hissi verir
+    if (this.deathSlowTimer > 0) {
+      this.deathSlowTimer--;
+      if (this.deathSlowTimer % 2 === 0) {
+        this.particles.update();
+        this.shockwaves.update();
+      }
+      this.popups.update();
+      if (this.flash.alpha > 0.005) this.flash.alpha *= 0.92;
+      else this.flash.alpha = 0;
+      this.shake *= 0.9;
+      return;
+    }
     this.particles.update();
     this.popups.update();
     this.speedLines.update();

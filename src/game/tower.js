@@ -1,7 +1,7 @@
 import {
   W, WALL, GROUND_Y, GAP, H,
   FLOOR_MAX_W, FLOOR_MIN_W, FLOOR_MAX_DX, TIGHTEN_OVER, TIGHTEN_MAX_W, TIGHTEN_MIN_W,
-  SPECIAL_FLOORS,
+  SPECIAL_FLOORS, SHIELD_FROM_FLOOR, SHIELD_EVERY, PORTAL_FROM_FLOOR, PORTAL_EVERY,
 } from "./config.js";
 import { PICKUP_CHANCE } from "./economy.js";
 
@@ -93,7 +93,8 @@ function makeFloor(n, prevFloor = null, rng = Math.random) {
   const warmupBonus = n <= 15 ? (1 - (n - 1) / 15) * 24 : 0;
   const maxW = Math.min(W - WALL * 2 - 20, FLOOR_MAX_W - tight * TIGHTEN_MAX_W + warmupBonus);
   const minW = Math.min(maxW, FLOOR_MIN_W - tight * TIGHTEN_MIN_W + warmupBonus);
-  const w = minW + rng() * (maxW - minW);
+  // Her 50. kat "Zirve Kemeri" olarak daha geniş ve görkemli üretilir
+  const w = n > 0 && n % 50 === 0 ? Math.max(168, minW + rng() * (maxW - minW)) : minW + rng() * (maxW - minW);
 
   // Ardışık katların ulaşılabilir yatay mesafede kalmasını sağla
   let minX = WALL;
@@ -173,6 +174,31 @@ function makeUpdraft(n, rng) {
   return { n, x, y: bottomY - h, w, h, bottomY, phase: rng() * Math.PI * 2 };
 }
 
+/** 25. kattan sonra nadir çıkan, 1 kez düşüşten kurtaran Buz Kalkanı kristali üretir. */
+function makeShield(n, rng) {
+  if (n < SHIELD_FROM_FLOOR || (n - SHIELD_FROM_FLOOR) % SHIELD_EVERY !== 0) return null;
+  const x = WALL + 58 + rng() * (W - WALL * 2 - 116);
+  const y = floorY(n) - 36;
+  return { n, x, y, r: 12, collected: false, phase: rng() * Math.PI * 2 };
+}
+
+/** 45. kattan sonra çıkan bağlı Hız Kapısı / Portal çifti üretir. */
+function makePortalPair(n, rng) {
+  if (n < PORTAL_FROM_FLOOR || (n - PORTAL_FROM_FLOOR) % PORTAL_EVERY !== 0) return null;
+  const leftFirst = rng() < 0.5;
+  const ax = leftFirst ? WALL + 44 : W - WALL - 44;
+  const bx = leftFirst ? W - WALL - 44 : WALL + 44;
+  const ay = floorY(n) - 34;
+  const by = floorY(n + 1) - 34;
+  return {
+    n,
+    y: ay,
+    a: { x: ax, y: ay, r: 15 },
+    b: { x: bx, y: by, r: 15 },
+    phase: rng() * Math.PI * 2,
+  };
+}
+
 export class Tower {
   constructor() {
     this.rng = Math.random;
@@ -186,6 +212,8 @@ export class Tower {
     this.arcs = [];
     this.lanterns = [];
     this.updrafts = [];
+    this.shields = [];
+    this.portals = [];
     this.floors = [
       {
         n: 0, x: 0, prevX: 0, w: W, y: GROUND_Y,
@@ -201,6 +229,10 @@ export class Tower {
       if (lan) this.lanterns.push(lan);
       const up = makeUpdraft(i, this.rng);
       if (up) this.updrafts.push(up);
+      const sh = makeShield(i, this.rng);
+      if (sh) this.shields.push(sh);
+      const pt = makePortalPair(i, this.rng);
+      if (pt) this.portals.push(pt);
     }
   }
 
@@ -217,6 +249,10 @@ export class Tower {
       if (lan) this.lanterns.push(lan);
       const up = makeUpdraft(nextN, this.rng);
       if (up) this.updrafts.push(up);
+      const sh = makeShield(nextN, this.rng);
+      if (sh) this.shields.push(sh);
+      const pt = makePortalPair(nextN, this.rng);
+      if (pt) this.portals.push(pt);
       top = this.floors[this.floors.length - 1];
       guard++;
     }
@@ -231,6 +267,12 @@ export class Tower {
     }
     while (this.updrafts.length > 0 && this.updrafts[0].y > camY + H + 240) {
       this.updrafts.shift();
+    }
+    while (this.shields.length > 0 && this.shields[0].y > camY + H + 240) {
+      this.shields.shift();
+    }
+    while (this.portals.length > 0 && this.portals[0].y > camY + H + 240) {
+      this.portals.shift();
     }
   }
 
@@ -374,6 +416,31 @@ export class Tower {
     for (const u of this.updrafts) {
       if (px >= u.x && px <= u.x + u.w && py >= u.y && py <= u.bottomY) {
         return u;
+      }
+    }
+    return null;
+  }
+
+  /** Oyuncunun değdiği tek kullanımlık Buz Kalkanı'nı yalnızca bir kez toplar. */
+  collectShield(px, py, halfW, halfH) {
+    for (const s of this.shields) {
+      if (s.collected) continue;
+      if (Math.abs(px - s.x) <= halfW + s.r + 5 && Math.abs(py - s.y) <= halfH + s.r + 5) {
+        s.collected = true;
+        return s;
+      }
+    }
+    return null;
+  }
+
+  /** Oyuncu bir Hız Kapısı (Portal) halkasına değdiyse giriş ve çıkış noktalarını döndürür. */
+  hitPortal(px, py, halfW, halfH) {
+    for (const p of this.portals) {
+      if (Math.abs(px - p.a.x) <= halfW + p.a.r && Math.abs(py - p.a.y) <= halfH + p.a.r) {
+        return { pair: p, from: p.a, to: p.b };
+      }
+      if (Math.abs(px - p.b.x) <= halfW + p.b.r && Math.abs(py - p.b.y) <= halfH + p.b.r) {
+        return { pair: p, from: p.b, to: p.a };
       }
     }
     return null;

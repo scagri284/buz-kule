@@ -207,6 +207,32 @@ export function sfxLantern() {
   tone({ freq: 784, type: "sine", dur: 0.18, vol: 0.14, delay: 0.12 });
 }
 
+/** Buz Kalkanı toplandığında çalan kristal ses. */
+export function sfxShield() {
+  tone({ freq: 660, freq2: 990, type: "sine", dur: 0.14, vol: 0.16 });
+  tone({ freq: 1320, type: "triangle", dur: 0.12, vol: 0.12, delay: 0.06 });
+}
+
+/** Buz Kalkanı düşüşten kurtardığında çalan kurtarma patlaması. */
+export function sfxShieldSave() {
+  noise({ dur: 0.14, vol: 0.16, cutoff: 3600 });
+  tone({ freq: 330, freq2: 1180, type: "triangle", dur: 0.24, vol: 0.22 });
+  tone({ freq: 880, freq2: 1480, type: "sine", dur: 0.18, vol: 0.15, delay: 0.07 });
+}
+
+/** Hız Kapısı / Portal geçiş sesi. */
+export function sfxPortal() {
+  tone({ freq: 420, freq2: 1240, type: "sine", dur: 0.16, vol: 0.18 });
+  tone({ freq: 840, freq2: 520, type: "triangle", dur: 0.14, vol: 0.13, delay: 0.05 });
+}
+
+/** Her 50. kat Zirve Kemeri çan kutlaması. */
+export function sfxMilestone() {
+  [0, 4, 7, 12, 16].forEach((s, i) =>
+    tone({ freq: 523 * Math.pow(2, s / 12), type: "triangle", dur: 0.16, vol: 0.14, delay: i * 0.06 })
+  );
+}
+
 /* ---------- müzik ---------- */
 
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7];

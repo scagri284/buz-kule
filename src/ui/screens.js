@@ -753,11 +753,11 @@ export function drawDead(
     : "Kat çıkarak, coin toplayarak ve combo ile kristal kazan";
   c.fillText(detail, boxX + 48, boxY + 44);
 
-  // Bu oyunda açılan karakter/başarım bildirimi
+  // Bu oyunda açılan karakter/başarım bildirimi veya motive edici akıllı özet satırı
+  const ux = 24;
+  const uy = 330;
+  const uw = W - 48;
   if (unlocks?.length) {
-    const ux = 24;
-    const uy = 330;
-    const uw = W - 48;
     c.fillStyle = "rgba(126,245,181,0.12)";
     roundRect(c, ux, uy, uw, 26, 9);
     c.fill();
@@ -768,6 +768,32 @@ export function drawDead(
     c.fillStyle = "#8ef7bf";
     c.font = `700 12.5px ${FONT}`;
     c.fillText("★ AÇILDI:  " + unlocks.slice(0, 2).join("  ·  "), W / 2, uy + 17);
+  } else {
+    // Akıllı tek satırlık özet (rekora yakınlık, yüksek combo veya taktik ipucu)
+    const bestPrev = stats.bestFloor || 0;
+    const gapToBest = bestPrev - world.maxFloor;
+    let smartTip = "";
+    if (isNewRecord) {
+      smartTip = "Müthiş tırmanış — yeni kişisel rekorunu kırdın!";
+    } else if (bestPrev > 0 && gapToBest > 0 && gapToBest <= 12) {
+      smartTip = `Rekoruna sadece ${gapToBest} kat kaldı — bir sonraki turda geçersin!`;
+    } else if (world.combo.best >= 10) {
+      smartTip = `Harika akış! Bu turda ${world.combo.best} katlık combo yaptın.`;
+    } else if (world.maxFloor >= 50) {
+      smartTip = `${world.maxFloor}. kata çıktın — 50'lik Zirve Kemeri'ni geride bıraktın!`;
+    } else {
+      smartTip = "İpucu: Önce yatay hızlanıp zıplarsan tek seferde 3-4 kat çıkarsın.";
+    }
+    c.fillStyle = "rgba(168,229,240,0.08)";
+    roundRect(c, ux, uy, uw, 26, 9);
+    c.fill();
+    c.strokeStyle = "rgba(168,229,240,0.22)";
+    c.lineWidth = 1;
+    c.stroke();
+    c.textAlign = "center";
+    c.fillStyle = COLOR.ice;
+    c.font = `600 12px ${FONT}`;
+    c.fillText(smartTip, W / 2, uy + 17);
   }
 
   if (canRestart) {

@@ -1466,3 +1466,82 @@ test("bloğun yan kenarından çıkınca havada asılı kalmaz ve yerde dururken
   }
   assert.equal(f1.landDip, 0, "yerde dururken platform aşağı çökmüş kalmamalı");
 });
+
+/* ---------- Yeni tasarım fikirleri: Kalkan, Portal, Zirve Kemeri, Fever ---------- */
+
+test("Buz Kalkanı tek seferliğine düşüşten otomatik kurtarır, ikinci düşüşte ölüm çalışır", () => {
+  let saved = 0;
+  let died = 0;
+  const world = new World({
+    shieldSave: () => saved++,
+    death: () => died++,
+  });
+  world.input = { ...noInput };
+  world.start(false);
+
+  // Kalkan yerleştir ve toplat
+  world.tower.shields.push({ n: 25, x: world.player.x, y: world.player.y, r: 12, collected: false, phase: 0 });
+  world.update();
+  assert.equal(world.hasShield, true, "kalkan toplanınca aktif olmalı");
+
+  // 1. düşüş → kalkan devreye girip oyuncuyu yukarı fırlatmalı, ölmemeli
+  world.player.y = world.camY + 900;
+  world.update();
+  assert.equal(saved, 1, "kalkan kurtarma olayı tetiklenmeli");
+  assert.equal(died, 0, "kalkan varken ölmemeli");
+  assert.equal(world.state, STATE.PLAY);
+  assert.equal(world.hasShield, false, "kalkan tek kullanımlık olmalı");
+  assert.ok(world.player.vy < -14, `kalkan oyuncuyu güçlüce yukarı fırlatmalı: ${world.player.vy}`);
+
+  // 2. düşüş (kalkansız) → normal ölüm ve kısa ağır çekim sayacı
+  world.player.y = world.camY + 900;
+  world.update();
+  assert.equal(died, 1);
+  assert.equal(world.state, STATE.DEAD);
+  assert.ok(world.deathSlowTimer > 0, "ölümde kısa ağır çekim sayacı başlamalı");
+});
+
+test("Hız Kapısı (Portal) oyuncuyu eş halkaya hızını koruyarak ışınlar ve bekleme süresi koyar", () => {
+  let hits = 0;
+  const world = new World({ portal: () => hits++ });
+  world.input = { ...noInput };
+  world.start(false);
+
+  const pair = {
+    n: 45,
+    y: world.player.y,
+    a: { x: world.player.x, y: world.player.y, r: 15 },
+    b: { x: 320, y: world.player.y - 62, r: 15 },
+    phase: 0,
+  };
+  world.tower.portals.push(pair);
+  world.player.vx = 6;
+  world.update();
+
+  assert.equal(hits, 1, "portal geçişi tetiklenmeli");
+  assert.equal(world.player.x, 320, "oyuncu çıkış halkasına taşınmalı");
+  assert.ok(world.player.vx > 4.5, `yatay hız korunmalı: ${world.player.vx}`);
+  assert.ok(world.player.vy < -8, `çıkışta yukarı ivme olmalı: ${world.player.vy}`);
+  assert.ok(world.portalCooldown > 10, "hemen geri ışınlanmamak için bekleme süresi olmalı");
+
+  // Bekleme süresi dolmadan ikinci geçiş olmamalı
+  world.update();
+  assert.equal(hits, 1);
+});
+
+test("50. kat Zirve Kemeri kutlaması bir kez tetiklenir ve 10+ combo'da Fever aurası açılır", () => {
+  let milestones = [];
+  const world = new World({ milestone: (m) => milestones.push(m) });
+  world.input = { ...noInput };
+  world.start(false);
+
+  // Fever başlangıçta kapalı, 10+ combo'da açık olmalı
+  assert.equal(world.fever, false);
+  world.combo.land(10);
+  assert.equal(world.fever, true, "10+ kat combo'da Fever aktif olmalı");
+
+  // 50. kata çıkınca Zirve Kemeri olayı yalnızca 1 kez yayınlanmalı
+  world.handleLanding({ n: 50 }, 0.5);
+  world.handleLanding({ n: 51 }, 0.5);
+  assert.deepEqual(milestones, [50]);
+});

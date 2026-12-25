@@ -182,6 +182,22 @@ const world = new World({
     audio.sfxLantern();
     platform.haptic.combo(2);
   },
+  shield() {
+    audio.sfxShield();
+    platform.haptic.combo(1);
+  },
+  shieldSave() {
+    audio.sfxShieldSave();
+    platform.haptic.combo(4);
+  },
+  portal() {
+    audio.sfxPortal();
+    platform.haptic.jump();
+  },
+  milestone() {
+    audio.sfxMilestone();
+    platform.haptic.combo(3);
+  },
   themeChange() {
     audio.sfxRecord();
   },
@@ -872,6 +888,8 @@ function render(alpha) {
   renderer.trail(world.trail, world.cosmetics.trail, world.camY, alpha);
   renderer.floors(world.tower, world.theme, world.camY);
   renderer.lanterns(world.tower, world.camY);
+  renderer.shields(world.tower, world.camY);
+  renderer.portals(world.tower, world.camY);
   renderer.shockwaves(world.shockwaves, world.camY);
   renderer.speedLines(world.speedLines, world.camY);
   renderer.afterimages(world.afterimages, world.camY);
@@ -880,10 +898,13 @@ function render(alpha) {
     renderer.player(world.player, world.camY, alpha, world.cosmetics, {
       tower: world.tower,
       comboActive: world.combo.active,
+      hasShield: world.hasShield,
+      fever: world.fever,
       openingQuote: screen === "game" && world.state === STATE.PLAY ? world.openingQuote : null,
     });
   }
   renderer.dangerBand(world.scrollSpeed, world.stormPushTimer);
+  renderer.feverAura(screen === "game" && world.state === STATE.PLAY && world.fever, world.combo.color);
   renderer.screenFlash(world.flash);
   renderer.popups(world.popups);
 
@@ -940,6 +961,9 @@ function render(alpha) {
   } else if (world.state === STATE.PAUSED) {
     regions = drawPause(c, { world });
   } else if (world.state === STATE.DEAD) {
+    // Ölüm anında ~0.35 sn ağır çekim sahne göründükten sonra ölüm ekranı yumuşakça belirir
+    const deadElapsed = performance.now() - diedAt;
+    const deadFade = Math.max(0, Math.min(1, (deadElapsed - 220) / 260));
     const canContinue =
       !world.continued &&
       !doubledThisRun &&
@@ -948,22 +972,27 @@ function render(alpha) {
       !doubledThisRun &&
       (lastRunResult?.crystals || 0) > 0 &&
       store.canWatchAd("double-crystals").ok;
-    regions = drawDead(c, {
-      world,
-      stats: st,
-      lastRun,
-      isTouch,
-      canRestart: performance.now() - diedAt > 600,
-      shareState,
-      unlocks: lastUnlocks,
-      crystals: crystalAnim.shown,
-      runCrystals: lastRunCrystals,
-      earnedShown: crystalAnim.earnedShown,
-      canContinue,
-      canDouble,
-      doubleAmount: lastRunResult?.crystals || 0,
-      adFeedback: deadFeedback,
-    });
+    if (deadFade > 0.02) {
+      c.save();
+      c.globalAlpha = deadFade;
+      regions = drawDead(c, {
+        world,
+        stats: st,
+        lastRun,
+        isTouch,
+        canRestart: deadElapsed > 600,
+        shareState,
+        unlocks: lastUnlocks,
+        crystals: crystalAnim.shown,
+        runCrystals: lastRunCrystals,
+        earnedShown: crystalAnim.earnedShown,
+        canContinue,
+        canDouble,
+        doubleAmount: lastRunResult?.crystals || 0,
+        adFeedback: deadFeedback,
+      });
+      c.restore();
+    }
   } else {
     drawHUD(c, world, st.bestFloor, world.tutorial.hint);
     drawTutorial(c, world.tutorial.text(isTouch), world.tutorial.progress, world.tutorial.fade);

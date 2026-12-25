@@ -75,7 +75,41 @@ export class Renderer {
       c.restore();
     }
 
-    // 2) Parallax kule mimarisi — yüksek kemerli pencereler, iç gölge ve sütunlar
+    // 2) Yükseldikçe değişen gökyüzü paralaksı: önce karlı dağ zirveleri, sonra bulutlar, üstte yıldızlar
+    const altProgress = Math.max(0, Math.min(1, (-camY) / 14000)); // ~0..225 kat arası yumuşak geçiş
+    c.save();
+    // Uzak karlı dağ silüetleri (alt katlarda pencerelerin arkasından seçilir)
+    if (altProgress < 0.55) {
+      const mAlpha = (1 - altProgress / 0.55) * 0.24;
+      const mOff = (-camY * 0.04) % 260;
+      c.fillStyle = `rgba(145,205,232,${mAlpha.toFixed(3)})`;
+      c.beginPath();
+      c.moveTo(WALL, H);
+      c.lineTo(WALL, H - 155 + mOff * 0.4);
+      c.lineTo(WALL + 72, H - 230 + mOff * 0.4);
+      c.lineTo(WALL + 148, H - 172 + mOff * 0.4);
+      c.lineTo(W / 2 + 34, H - 265 + mOff * 0.4);
+      c.lineTo(W - WALL - 62, H - 188 + mOff * 0.4);
+      c.lineTo(W - WALL, H - 220 + mOff * 0.4);
+      c.lineTo(W - WALL, H);
+      c.closePath();
+      c.fill();
+    }
+    // Orta irtifada yumuşak süzülen bulut şeritleri
+    if (altProgress > 0.12 && altProgress < 0.85) {
+      const clAlpha = Math.sin(Math.min(1, (altProgress - 0.12) / 0.73) * Math.PI) * 0.14;
+      c.fillStyle = `rgba(205,236,252,${clAlpha.toFixed(3)})`;
+      for (let i = 0; i < 4; i++) {
+        const cx = WALL + (((i * 115 + now * (8 + i * 2)) % (W - WALL * 2 + 120)) - 60);
+        const cy = ((i * 170 - camY * 0.09) % (H + 140) + H + 140) % (H + 140) - 70;
+        c.beginPath();
+        c.ellipse(cx, cy, 62 + i * 10, 14 + (i % 2) * 5, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+    c.restore();
+
+    // 3) Parallax kule mimarisi — yüksek kemerli pencereler, iç gölge ve sütunlar
     const archStep = 210;
     const archOff = ((-camY * 0.16) % archStep + archStep) % archStep;
     c.save();
@@ -227,6 +261,48 @@ export class Renderer {
     rightSh.addColorStop(1, "rgba(0,0,0,0)");
     c.fillStyle = rightSh;
     c.fillRect(W - WALL - 18, 0, 18, H);
+
+    // Duvarlara aralıklarla gömülü titreyen kule meşaleleri ve küçük buz sarkıtları
+    const now = performance.now() / 1000;
+    const torchStep = 260;
+    const firstIdx = Math.floor((camY - 80) / torchStep);
+    const lastIdx = Math.ceil((camY + H + 80) / torchStep);
+    c.save();
+    for (let idx = firstIdx; idx <= lastIdx; idx++) {
+      const sy = idx * torchStep - camY;
+      const isLeft = ((idx % 2) + 2) % 2 === 0;
+      const tx = isLeft ? WALL + 6 : W - WALL - 6;
+      const flicker = 0.85 + Math.sin(now * 9 + idx * 2.1) * 0.15;
+
+      // Duvar meşalesinin sıcak ışık halesi
+      const tg = c.createRadialGradient(tx, sy - 6, 1, tx, sy - 6, 26 * flicker);
+      tg.addColorStop(0, "rgba(255,190,85,0.28)");
+      tg.addColorStop(0.55, "rgba(255,120,40,0.09)");
+      tg.addColorStop(1, "rgba(255,100,20,0)");
+      c.fillStyle = tg;
+      c.beginPath();
+      c.arc(tx, sy - 6, 26 * flicker, 0, Math.PI * 2);
+      c.fill();
+
+      // Demir meşale tutacağı
+      c.strokeStyle = "#263646";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(isLeft ? WALL : W - WALL, sy + 2);
+      c.lineTo(tx, sy - 2);
+      c.stroke();
+
+      // Titreyen küçük alev damlası
+      c.fillStyle = "#ff9f1c";
+      c.beginPath();
+      c.ellipse(tx, sy - 6, 2.4 * flicker, 4.2 * flicker, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = "#fff3b0";
+      c.beginPath();
+      c.arc(tx, sy - 5, 1.4, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
   }
 
   floors(tower, theme, camY) {
@@ -439,13 +515,47 @@ export class Renderer {
         c.fillRect(fx, fy - 2, f.w, 2.5);
       }
 
-      // Her 15. katta yeni taban eşiği etiketi (50. katta büyük eşik korunur)
-      if (f.n % 50 === 0) {
-        c.fillStyle = "rgba(255,179,71,.90)";
-        c.fillRect(fx, fy - 2, f.w, 2);
-        c.font = "700 11px 'Barlow Condensed', 'Arial Narrow', sans-serif";
-        c.textAlign = "left";
-        c.fillText(`${f.n}. KAT · ${floorStyleFor(f.n).name.toUpperCase()}`, fx + 2, fy - 7);
+      // Her 50. katta duvarlar arasına uzanan görkemli Zirve Kemeri + sallanan bayraklar
+      if (f.n > 0 && f.n % 50 === 0) {
+        const now = performance.now() / 1000;
+        c.save();
+        // Üst kemer kirişi
+        const archY = fy - 48;
+        c.strokeStyle = "rgba(255,209,102,0.42)";
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(WALL, fy);
+        c.lineTo(WALL, archY + 14);
+        c.quadraticCurveTo(W / 2, archY - 18, W - WALL, archY + 14);
+        c.lineTo(W - WALL, fy);
+        c.stroke();
+
+        // İki küçük sallanan kule bayrağı
+        const sway = Math.sin(now * 3.2 + f.n) * 3;
+        for (const side of [-1, 1]) {
+          const bx = side < 0 ? WALL + 24 : W - WALL - 24;
+          const by = archY + 8;
+          c.fillStyle = "rgba(255,179,71,0.78)";
+          c.beginPath();
+          c.moveTo(bx - 5, by);
+          c.lineTo(bx + 5, by);
+          c.lineTo(bx + sway, by + 18);
+          c.closePath();
+          c.fill();
+        }
+
+        // Altın eşik şeridi ve Zirve Kemeri yazısı
+        c.fillStyle = "rgba(255,209,102,0.92)";
+        c.fillRect(fx, fy - 2.5, f.w, 2.5);
+        c.font = "700 11.5px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+        c.textAlign = "center";
+        c.fillStyle = "#ffe599";
+        c.fillText(
+          `★ ${f.n}. KAT · ZİRVE KEMERİ (${floorStyleFor(f.n).name.toUpperCase()})`,
+          W / 2,
+          archY + 4
+        );
+        c.restore();
       } else if (f.n > 0 && f.n % FLOOR_STYLE_STEP === 0) {
         const st = floorStyleFor(f.n);
         c.fillStyle = st.accent;
@@ -682,6 +792,38 @@ export class Renderer {
 
     c.restore();
 
+    // Tek kullanımlık Buz Kalkanı aktifse oyuncunun etrafında ince, parlayan buz halkası
+    if (opts.hasShield) {
+      const t = performance.now() / 360;
+      c.save();
+      c.translate(x, y);
+      c.strokeStyle = "rgba(126,242,255,0.78)";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, -1, 21 + Math.sin(t) * 1.4, 0, Math.PI * 2);
+      c.stroke();
+      c.fillStyle = "rgba(126,242,255,0.12)";
+      c.fill();
+      c.restore();
+    }
+
+    // Fever (10+ combo) aktifse karakterin etrafında dönen 3 canlı kıvılcım
+    if (opts.fever) {
+      const t = performance.now() / 220;
+      c.save();
+      c.translate(x, y);
+      for (let i = 0; i < 3; i++) {
+        const ang = t + (i * Math.PI * 2) / 3;
+        const ox = Math.cos(ang) * 20;
+        const oy = Math.sin(ang) * 14;
+        c.fillStyle = i % 2 === 0 ? "#ffd966" : "#7ef2ff";
+        c.beginPath();
+        c.arc(ox, oy, 2.2, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
+
     // Oyun başında karakterin kısa açılış repliği balonu
     const quote = opts.openingQuote;
     if (quote && quote.text && quote.timer > 0) {
@@ -799,6 +941,129 @@ export class Renderer {
       roundRect(c, x - 6.5, y - 6, 13, 13, 3);
       c.stroke();
     }
+    c.restore();
+  }
+
+  /** Tek kullanımlık Buz Kalkanı kristalleri (25+ kat). */
+  shields(tower, camY) {
+    if (!tower?.shields?.length) return;
+    const c = this.ctx;
+    const now = performance.now() / 260;
+
+    c.save();
+    for (const s of tower.shields) {
+      if (s.collected) continue;
+      const bob = Math.sin(now + s.phase) * 3;
+      const x = s.x;
+      const y = s.y - camY + bob;
+      if (y < -40 || y > H + 40) continue;
+
+      // Turkuaz dış ışıltı
+      const g = c.createRadialGradient(x, y, 2, x, y, 24);
+      g.addColorStop(0, "rgba(126,242,255,0.45)");
+      g.addColorStop(1, "rgba(126,242,255,0)");
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, 24, 0, Math.PI * 2);
+      c.fill();
+
+      // Kalkan silüeti
+      c.fillStyle = "#5fc8de";
+      c.beginPath();
+      c.moveTo(x, y - 11);
+      c.lineTo(x + 9, y - 6);
+      c.lineTo(x + 8, y + 3);
+      c.quadraticCurveTo(x, y + 12, x, y + 12);
+      c.quadraticCurveTo(x, y + 12, x - 8, y + 3);
+      c.lineTo(x - 9, y - 6);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = "#e6fcff";
+      c.lineWidth = 1.6;
+      c.stroke();
+
+      // İç parlak haç/parıltı
+      c.fillStyle = "#ffffff";
+      c.fillRect(x - 1.2, y - 5, 2.4, 9);
+      c.fillRect(x - 4, y - 1.5, 8, 2.2);
+    }
+    c.restore();
+  }
+
+  /** Hız Kapısı / Portal Çiftleri (45+ kat): bağlı iki dönen mor-turkuaz halka. */
+  portals(tower, camY) {
+    if (!tower?.portals?.length) return;
+    const c = this.ctx;
+    const now = performance.now() / 1000;
+
+    c.save();
+    for (const pair of tower.portals) {
+      const ay = pair.a.y - camY;
+      const by = pair.b.y - camY;
+      if (Math.max(ay, by) < -50 || Math.min(ay, by) > H + 50) continue;
+
+      // İki portal arasında çok ince bağlantı çizgisi (nereye çıkacağını hemen gösterir)
+      c.strokeStyle = "rgba(199,146,255,0.20)";
+      c.lineWidth = 1.4;
+      c.setLineDash([5, 6]);
+      c.beginPath();
+      c.moveTo(pair.a.x, ay);
+      c.lineTo(pair.b.x, by);
+      c.stroke();
+      c.setLineDash([]);
+
+      for (const ring of [pair.a, pair.b]) {
+        const rx = ring.x;
+        const ry = ring.y - camY;
+        const pulse = 0.9 + Math.sin(now * 5 + pair.phase) * 0.1;
+
+        const g = c.createRadialGradient(rx, ry, 2, rx, ry, ring.r * 1.8);
+        g.addColorStop(0, "rgba(126,242,255,0.45)");
+        g.addColorStop(0.55, "rgba(199,146,255,0.32)");
+        g.addColorStop(1, "rgba(199,146,255,0)");
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(rx, ry, ring.r * 1.8, 0, Math.PI * 2);
+        c.fill();
+
+        // Dönen dış halka
+        c.save();
+        c.translate(rx, ry);
+        c.rotate(now * 3.2);
+        c.strokeStyle = "#d4b3ff";
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.arc(0, 0, ring.r * pulse, 0, Math.PI * 1.55);
+        c.stroke();
+        c.strokeStyle = "#7ef2ff";
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(0, 0, ring.r * 0.68, Math.PI * 0.4, Math.PI * 1.85);
+        c.stroke();
+        c.restore();
+      }
+    }
+    c.restore();
+  }
+
+  /** 10+ kat combo'da ekranın yan kenarlarında parlayan Coşku (Fever) aurası. */
+  feverAura(active, color = "#ffd98a") {
+    if (!active) return;
+    const c = this.ctx;
+    const pulse = 0.55 + Math.sin(performance.now() / 160) * 0.3;
+    c.save();
+    const lg = c.createLinearGradient(WALL, 0, WALL + 36, 0);
+    lg.addColorStop(0, color);
+    lg.addColorStop(1, "rgba(0,0,0,0)");
+    c.globalAlpha = 0.18 * pulse;
+    c.fillStyle = lg;
+    c.fillRect(WALL, 0, 36, H);
+
+    const rg = c.createLinearGradient(W - WALL, 0, W - WALL - 36, 0);
+    rg.addColorStop(0, color);
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = rg;
+    c.fillRect(W - WALL - 36, 0, 36, H);
     c.restore();
   }
 

@@ -90,7 +90,7 @@ export function drawHUD(ctx, world, best, hint = null) {
     c.fillText("★ MAKSİMUM HIZ", bx, by + 16);
   }
 
-  // Buz Atılımı durum göstergesi
+  // Buz Atılımı durum göstergesi (+ aktifse Buz Kalkanı rozeti)
   const dy = by + (maxSpeedGlow ? 27 : 18);
   c.save();
   if (dashOn) {
@@ -106,6 +106,22 @@ export function drawHUD(ctx, world, best, hint = null) {
   c.font = `700 10px ${FONT}`;
   c.fillText(dashOn ? "ATILIM HAZIR" : "ATILIM", bx + 12, dy + 3.5);
   c.restore();
+
+  if (world.hasShield) {
+    const sy = ly + lh + 6;
+    c.save();
+    c.fillStyle = "rgba(126,242,255,0.18)";
+    roundRect(c, lx, sy, 86, 19, 9.5);
+    c.fill();
+    c.strokeStyle = "rgba(126,242,255,0.58)";
+    c.lineWidth = 1;
+    c.stroke();
+    c.textAlign = "center";
+    c.fillStyle = "#c8fbff";
+    c.font = `700 10.5px ${FONT}`;
+    c.fillText("🛡 KALKAN AKTİF", lx + 43, sy + 13);
+    c.restore();
+  }
 
   // --- SAĞ ÜST KART: SKOR + REKOR + TOPLANAN ALTIN ---
   const hasGold = (world.pickupCrystals || 0) > 0;
