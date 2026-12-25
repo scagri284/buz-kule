@@ -301,13 +301,26 @@ export function drawCharacterVisual(
   c.lineTo(3 - run, bh / 2);
   c.stroke();
 
-  // Gövde (kostüm veya normal)
+  // Gövde (kostüm veya normal) + hafif 3D hacim gölgesi
   drawCostumeBody(c, costumeId, look, bw, bh);
+  c.fillStyle = "rgba(0,0,0,0.18)";
+  rr(c, -bw * 0.34, bh * 0.26, bw * 0.68, bh * 0.16, 3);
+  c.fill();
+  c.fillStyle = "rgba(255,255,255,0.14)";
+  c.fillRect(-bw * 0.28, -bh * 0.08, bw * 0.24, bh * 0.32);
 
-  // Kafa
+  // Kafa + üst parlama / alt gölge hacmi
   c.fillStyle = look.skin;
   c.beginPath();
   c.arc(0, -bh * 0.32, bw * 0.5, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = "rgba(0,0,0,0.14)";
+  c.beginPath();
+  c.arc(0, -bh * 0.32, bw * 0.5, 0.25, Math.PI - 0.15);
+  c.fill();
+  c.fillStyle = "rgba(255,255,255,0.22)";
+  c.beginPath();
+  c.arc(-bw * 0.18, -bh * 0.42, bw * 0.16, 0, Math.PI * 2);
   c.fill();
 
   // Şapka / başlık: bere veya penguen şapkası takılıysa varsayılan şapka yerine geçer

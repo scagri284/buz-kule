@@ -1,6 +1,7 @@
 import { W, H, WALL } from "../game/config.js";
 import { floorY } from "../game/tower.js";
 import { drawCharacterVisual, drawTrailParticles } from "./cosmetics.js";
+import { createTextures } from "./textures.js";
 
 /**
  * Çizim katmanı. Oyun durumunu okur, hiçbir şeyini değiştirmez.
@@ -15,6 +16,7 @@ export class Renderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false });
     this.scale = 1;
+    this.textures = createTextures(this.ctx);
     this.resize();
   }
 
@@ -73,18 +75,29 @@ export class Renderer {
       c.restore();
     }
 
-    // 2) Parallax kule mimarisi — yüksek kemerli pencereler ve sütunlar (düşük kontrast)
+    // 2) Parallax kule mimarisi — yüksek kemerli pencereler, iç gölge ve sütunlar
     const archStep = 210;
     const archOff = ((-camY * 0.16) % archStep + archStep) % archStep;
     c.save();
-    c.fillStyle = "rgba(255,255,255,0.025)";
-    c.strokeStyle = "rgba(255,255,255,0.05)";
-    c.lineWidth = 1;
-    // Kenar sütun gölgeleri
+    // Hafif taş/buz arka plan dokusu
+    if (this.textures?.grainPattern) {
+      c.save();
+      c.translate(0, ((-camY * 0.12) % 64 + 64) % 64);
+      c.fillStyle = this.textures.grainPattern;
+      c.fillRect(0, -64, W, H + 128);
+      c.restore();
+    }
+
+    // Kenar sütunları ve yan gölgeleri
+    c.fillStyle = "rgba(255,255,255,0.03)";
     c.fillRect(WALL + 14, 0, 12, H);
     c.fillRect(W - WALL - 26, 0, 12, H);
+    c.fillStyle = "rgba(0,0,0,0.18)";
+    c.fillRect(WALL + 26, 0, 5, H);
+    c.fillRect(W - WALL - 31, 0, 5, H);
+
     for (let ay = -archStep + archOff; ay < H + archStep; ay += archStep) {
-      // Ortada yüksek sivri kule penceresi
+      // Ortada yüksek sivri kule penceresi + yumuşak iç gölge
       const pw = 92;
       const ph = 112;
       const px = W / 2 - pw / 2;
@@ -94,7 +107,14 @@ export class Renderer {
       c.arc(W / 2, ay + 42, pw / 2, Math.PI, 0);
       c.lineTo(px + pw, ay + ph);
       c.closePath();
+      const wg = c.createLinearGradient(0, ay, 0, ay + ph);
+      wg.addColorStop(0, "rgba(0,0,0,0.22)");
+      wg.addColorStop(0.65, "rgba(255,255,255,0.035)");
+      wg.addColorStop(1, "rgba(255,255,255,0.06)");
+      c.fillStyle = wg;
       c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.06)";
+      c.lineWidth = 1.2;
       c.stroke();
     }
     c.restore();
@@ -178,23 +198,35 @@ export class Renderer {
     c.fillRect(0, 0, WALL, H);
     c.fillRect(W - WALL, 0, WALL, H);
 
-    // tuğla çizgileri dünya koordinatında kayar — hız hissini güçlendirir
-    const brick = 26;
-    const off = ((-camY % brick) + brick) % brick;
-    c.strokeStyle = "rgba(255,255,255,.10)";
-    c.lineWidth = 1;
-    c.beginPath();
-    for (let y = -brick + off; y < H + brick; y += brick) {
-      c.moveTo(0, y + 0.5);
-      c.lineTo(WALL, y + 0.5);
-      c.moveTo(W - WALL, y + 0.5);
-      c.lineTo(W, y + 0.5);
+    // Prosedürel taş/buz tuğla dokusu dünya koordinatında kayar
+    if (this.textures?.wallPattern) {
+      const tileH = 52;
+      const off = ((-camY % tileH) + tileH) % tileH;
+      c.save();
+      c.translate(0, off - tileH);
+      c.fillStyle = this.textures.wallPattern;
+      c.fillRect(0, 0, WALL, H + tileH * 2);
+      c.fillRect(W - WALL, 0, WALL, H + tileH * 2);
+      c.restore();
     }
-    c.stroke();
 
-    c.fillStyle = "rgba(255,255,255,.09)";
+    // Duvarların iç kenar parlaması
+    c.fillStyle = "rgba(255,255,255,.13)";
     c.fillRect(WALL - 2, 0, 2, H);
     c.fillRect(W - WALL, 0, 2, H);
+
+    // Duvarların kule içine düşürdüğü yumuşak derinlik gölgesi (ambient occlusion)
+    const leftSh = c.createLinearGradient(WALL, 0, WALL + 18, 0);
+    leftSh.addColorStop(0, "rgba(0,0,0,0.42)");
+    leftSh.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = leftSh;
+    c.fillRect(WALL, 0, 18, H);
+
+    const rightSh = c.createLinearGradient(W - WALL, 0, W - WALL - 18, 0);
+    rightSh.addColorStop(0, "rgba(0,0,0,0.42)");
+    rightSh.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = rightSh;
+    c.fillRect(W - WALL - 18, 0, 18, H);
   }
 
   floors(tower, theme, camY) {
@@ -207,12 +239,29 @@ export class Renderer {
       if (f.ground) {
         c.fillStyle = theme.floor;
         c.fillRect(0, y, W, H - y + 60);
+        // Zemin taş-buz blok dokusu
+        if (this.textures?.groundPattern) {
+          c.save();
+          c.translate(0, y);
+          c.fillStyle = this.textures.groundPattern;
+          c.fillRect(0, 0, W, H - y + 60);
+          c.restore();
+        }
+        // Zemin üst buz şeridi ve yumuşak alt gölge
+        c.fillStyle = theme.ice[0];
+        c.fillRect(0, y, W, 2.5);
         c.fillStyle = theme.ice[1];
-        c.fillRect(0, y, W, 5);
-        c.fillStyle = "rgba(0,0,0,.42)";
+        c.fillRect(0, y + 2.5, W, 3.5);
+        const gSh = c.createLinearGradient(0, y + 6, 0, y + 24);
+        gSh.addColorStop(0, "rgba(0,0,0,0.34)");
+        gSh.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = gSh;
+        c.fillRect(0, y + 6, W, 18);
+
+        c.fillStyle = "rgba(219,238,247,.38)";
         c.font = "600 13px 'Barlow Condensed', 'Arial Narrow', sans-serif";
         c.textAlign = "center";
-        c.fillText("HIZLAN, SONRA ZIPLA", W / 2, y + 34);
+        c.fillText("HIZLAN, SONRA ZIPLA", W / 2, y + 36);
         continue;
       }
 
@@ -221,6 +270,14 @@ export class Renderer {
       const bounceY = f.kind === "spring" ? (f.springBounce || 0) * 4 : 0;
       const fx = f.x + shakeX;
       const fy = y + bounceY;
+
+      // Platformun arka plana düşürdüğü yumuşak derinlik gölgesi
+      c.fillStyle = "rgba(0,0,0,0.34)";
+      roundRect(c, fx + 3, fy + 6, f.w, h + 2, 4);
+      c.fill();
+      c.fillStyle = "rgba(0,0,0,0.16)";
+      roundRect(c, fx + 6, fy + 10, f.w - 2, h, 5);
+      c.fill();
 
       if (f.kind === "spring") {
         // Yaylı Buz: parlak altın-turkuaz şerit ve yukarı oklar
@@ -248,12 +305,19 @@ export class Renderer {
           c.fill();
         }
       } else if (f.kind === "cracked") {
-        // Çatlak Buz: açık kırılgan buz rengi + belirgin çatlak çizgileri
+        // Çatlak Buz: açık kırılgan buz rengi + kristal doku + belirgin çatlak çizgileri
         const urgency = f.cracking ? 1 - f.crackTimer / 38 : 0;
         c.fillStyle = urgency > 0.5 ? "#5a3240" : "#2d5d7b";
         c.fillRect(fx, fy, f.w, h);
         c.fillStyle = urgency > 0.5 ? "#ffccd5" : "#e0f7ff";
         c.fillRect(fx, fy, f.w, 6);
+        if (this.textures?.icePattern) {
+          c.save();
+          c.translate(fx, fy);
+          c.fillStyle = this.textures.icePattern;
+          c.fillRect(0, 0, f.w, h - 2);
+          c.restore();
+        }
         c.fillStyle = "rgba(0,0,0,.35)";
         c.fillRect(fx, fy + h - 3, f.w, 3);
 
@@ -270,7 +334,7 @@ export class Renderer {
         }
         c.stroke();
       } else if (f.kind === "moving") {
-        // Kayar Kat: mor-mavi metalik ray ve kenar yön işaretleri
+        // Kayar Kat: mor-mavi metalik ray + kristal doku ve kenar yön işaretleri
         c.fillStyle = "#3c366b";
         c.fillRect(fx, fy, f.w, h);
         const mg = c.createLinearGradient(0, fy, 0, fy + 6);
@@ -278,6 +342,13 @@ export class Renderer {
         mg.addColorStop(1, "#9b8afb");
         c.fillStyle = mg;
         c.fillRect(fx, fy, f.w, 6);
+        if (this.textures?.icePattern) {
+          c.save();
+          c.translate(fx, fy);
+          c.fillStyle = this.textures.icePattern;
+          c.fillRect(0, 0, f.w, h - 2);
+          c.restore();
+        }
         c.fillStyle = "rgba(0,0,0,.40)";
         c.fillRect(fx, fy + h - 3, f.w, 3);
 
@@ -286,7 +357,7 @@ export class Renderer {
         c.fillRect(fx + 4, fy + 2, 4, 2);
         c.fillRect(fx + f.w - 8, fy + 2, 4, 2);
       } else {
-        // Standart buz katı
+        // Standart buz katı: kristal doku, üst parlama şeridi ve hafif alt buz sarkıtları
         c.fillStyle = theme.floor;
         c.fillRect(fx, fy, f.w, h);
 
@@ -297,8 +368,37 @@ export class Renderer {
         c.fillStyle = g;
         c.fillRect(fx, fy, f.w, 6);
 
+        // Prosedürel diyagonal kristal buz dokusu
+        if (this.textures?.icePattern) {
+          c.save();
+          c.translate(fx, fy);
+          c.fillStyle = this.textures.icePattern;
+          c.fillRect(0, 0, f.w, h - 2);
+          c.restore();
+        }
+
+        // Üst kenarda keskin buz parıltısı
+        c.fillStyle = "rgba(255,255,255,0.42)";
+        c.fillRect(fx + 1, fy, f.w - 2, 1.4);
+
         c.fillStyle = "rgba(0,0,0,.40)";
         c.fillRect(fx, fy + h - 3, f.w, 3);
+
+        // Alt kenarda ince buz sarkıtları (deterministik konum)
+        c.fillStyle = theme.ice[2];
+        c.globalAlpha = 0.55;
+        const icicles = Math.min(4, Math.floor(f.w / 36));
+        for (let i = 0; i < icicles; i++) {
+          const ix = fx + 14 + ((f.n * 29 + i * 37) % Math.max(8, Math.floor(f.w - 28)));
+          const il = 3 + ((f.n + i) % 4);
+          c.beginPath();
+          c.moveTo(ix - 2.5, fy + h);
+          c.lineTo(ix, fy + h + il);
+          c.lineTo(ix + 2.5, fy + h);
+          c.closePath();
+          c.fill();
+        }
+        c.globalAlpha = 1;
       }
 
       if (f.safeContinue) {
@@ -315,9 +415,9 @@ export class Renderer {
         c.fillText(f.n + ". KAT", fx + 2, fy - 7);
       }
 
-      // Blok üstündeki toplanabilir altın ve coin çizimi
+      // Blok üstündeki toplanabilir altın ve coin çizimi + zemin gölgesi
       if (f.pickup && !f.pickup.collected) {
-        drawPickup(c, f.pickup, camY);
+        drawPickup(c, f.pickup, camY, fy);
       }
     }
 
@@ -383,8 +483,48 @@ export class Renderer {
     drawTrailParticles(this.ctx, trail, trailId, camY, alpha);
   }
 
+  /**
+   * Oyuncunun altındaki en yakın kata gerçek zamanlı iniş gölgesi düşürür.
+   * Hem 3D derinlik katar hem de havadayken tam nereye ineceğini görmeyi kolaylaştırır.
+   */
+  playerDropShadow(p, tower, camY, alpha) {
+    if (!tower) return;
+    const px = p.renderX(alpha);
+    const py = p.renderY(alpha);
+    const feetY = py + p.h / 2;
+
+    let bestFloor = null;
+    let bestDist = 260;
+    for (const f of tower.floors) {
+      if (f.broken) continue;
+      if (px + p.w * 0.4 < f.x || px - p.w * 0.4 > f.x + f.w) continue;
+      const dist = f.y - feetY;
+      if (dist >= -4 && dist < bestDist) {
+        bestDist = dist;
+        bestFloor = f;
+      }
+    }
+    if (!bestFloor) return;
+
+    const c = this.ctx;
+    const t = Math.max(0, 1 - bestDist / 260); // kata yaklaştıkça gölge koyulaşıp netleşir
+    const rx = (5 + t * 8.5);
+    const ry = (1.6 + t * 2.2);
+    const sy = bestFloor.y - camY + 1.5;
+
+    c.save();
+    c.fillStyle = `rgba(0,0,0,${(0.12 + t * 0.38).toFixed(3)})`;
+    c.beginPath();
+    c.ellipse(px, sy, rx, ry, 0, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+
   player(p, camY, alpha, cosmetics = null, opts = {}) {
     const c = this.ctx;
+    if (opts.tower) {
+      this.playerDropShadow(p, opts.tower, camY, alpha);
+    }
     const x = p.renderX(alpha);
     const y = p.renderY(alpha) - camY;
     const sq = p.squash;
@@ -431,6 +571,7 @@ export class Renderer {
       phase: p.runPhase,
       mood,
       overdrive,
+      showShadow: !opts.tower, // gerçek zamanlı zemin gölgesi çizildiyse ikiz gölge olmasın
     });
 
     c.restore();
@@ -505,8 +646,8 @@ export function roundRect(c, x, y, w, h, r) {
   c.closePath();
 }
 
-/** Blok üstündeki toplanabilir altın veya coin'i hafif salınımla çizer. */
-function drawPickup(c, p, camY) {
+/** Blok üstündeki veya havadaki altın/coin'i gölge ve parlama ile çizer. */
+function drawPickup(c, p, camY, floorScreenY = null) {
   const t = performance.now() / 280 + p.phase;
   const bob = Math.sin(t) * 2.4;
   const spin = 0.55 + Math.abs(Math.cos(t * 0.8)) * 0.45; // dönme hissi
@@ -515,17 +656,34 @@ function drawPickup(c, p, camY) {
   const isGold = p.type === "gold";
   const r = p.r;
 
+  // Blok üstündeyse yüzeyde yumuşak temas gölgesi çiz
+  if (floorScreenY !== null) {
+    const scaleSh = 1 - (bob + 2.4) * 0.05;
+    c.save();
+    c.fillStyle = "rgba(0,0,0,0.34)";
+    c.beginPath();
+    c.ellipse(x, floorScreenY + 1.5, r * 0.72 * scaleSh, 2, 0, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+  }
+
   c.save();
   c.translate(x, y);
 
   // Hafif parlama halkası
-  c.fillStyle = isGold ? "rgba(255,215,0,.22)" : "rgba(168,229,240,.18)";
+  c.fillStyle = isGold ? "rgba(255,215,0,.24)" : "rgba(168,229,240,.20)";
   c.beginPath();
-  c.arc(0, 0, r + 3.5, 0, Math.PI * 2);
+  c.arc(0, 0, r + 3.8, 0, Math.PI * 2);
+  c.fill();
+
+  // Sikke alt gölge kenarı (3D kalınlık hissi)
+  c.scale(spin, 1);
+  c.fillStyle = isGold ? "#b87400" : "#2e6d85";
+  c.beginPath();
+  c.arc(1.2, 1.4, r, 0, Math.PI * 2);
   c.fill();
 
   // Sikke gövdesi
-  c.scale(spin, 1);
   c.fillStyle = isGold ? "#ffb703" : "#7fc9dc";
   c.beginPath();
   c.arc(0, 0, r, 0, Math.PI * 2);
@@ -535,6 +693,12 @@ function drawPickup(c, p, camY) {
   c.fillStyle = isGold ? "#ffd966" : "#cdf2fa";
   c.beginPath();
   c.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+  c.fill();
+
+  // Üst sol ışık parlaması
+  c.fillStyle = "rgba(255,255,255,0.65)";
+  c.beginPath();
+  c.arc(-r * 0.28, -r * 0.28, r * 0.22, 0, Math.PI * 2);
   c.fill();
 
   // Altında belirgin yıldız/parıltı izi, coin'de dikey parlama

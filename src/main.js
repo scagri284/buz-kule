@@ -865,6 +865,7 @@ function render(alpha) {
   renderer.particles(world.particles, world.camY, alpha);
   if (world.state !== STATE.DEAD) {
     renderer.player(world.player, world.camY, alpha, world.cosmetics, {
+      tower: world.tower,
       comboActive: world.combo.active,
       openingQuote: screen === "game" && world.state === STATE.PLAY ? world.openingQuote : null,
     });
