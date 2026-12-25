@@ -1,4 +1,5 @@
 import { W, H, WALL } from "../game/config.js";
+import { drawCharacterVisual, drawTrailParticles } from "./cosmetics.js";
 
 /**
  * Çizim katmanı. Oyun durumunu okur, hiçbir şeyini değiştirmez.
@@ -151,7 +152,12 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
-  player(p, camY, alpha) {
+  /** Kozmetik izini katlardan önce çizer; böylece platformlar asla kapanmaz. */
+  trail(trail, trailId, camY, alpha) {
+    drawTrailParticles(this.ctx, trail, trailId, camY, alpha);
+  }
+
+  player(p, camY, alpha, cosmetics = null) {
     const c = this.ctx;
     const x = p.renderX(alpha);
     const y = p.renderY(alpha) - camY;
@@ -161,42 +167,11 @@ export class Renderer {
 
     c.save();
     c.translate(x, y);
-
-    c.fillStyle = "rgba(0,0,0,.35)";
-    c.beginPath();
-    c.ellipse(0, bh / 2 + 2, bw * 0.5, 3, 0, 0, Math.PI * 2);
-    c.fill();
-
     c.scale(p.face, 1);
 
     const look = p.look || { body: "#e8543f", skin: "#f5c9a0", hat: "#2f6f8f", hatStyle: "cap" };
-
     const run = p.onGround ? Math.sin(p.runPhase) * 4 : -3;
-    c.strokeStyle = "#2b4b63";
-    c.lineWidth = 4;
-    c.lineCap = "round";
-    c.beginPath();
-    c.moveTo(-3, bh / 2 - 8);
-    c.lineTo(-3 + run, bh / 2);
-    c.moveTo(3, bh / 2 - 8);
-    c.lineTo(3 - run, bh / 2);
-    c.stroke();
-
-    c.fillStyle = look.body;
-    roundRect(c, -bw * 0.34, -bh * 0.1, bw * 0.68, bh * 0.52, 4);
-    c.fill();
-
-    c.fillStyle = look.skin;
-    c.beginPath();
-    c.arc(0, -bh * 0.32, bw * 0.5, 0, Math.PI * 2);
-    c.fill();
-
-    drawHat(c, look, bw, bh);
-
-    c.fillStyle = "#12263a";
-    c.beginPath();
-    c.arc(bw * 0.18, -bh * 0.3, 2.1, 0, Math.PI * 2);
-    c.fill();
+    drawCharacterVisual(c, look, cosmetics, bw, bh, { run, phase: p.runPhase });
 
     c.restore();
   }
@@ -245,77 +220,14 @@ export function roundRect(c, x, y, w, h, r) {
   c.closePath();
 }
 
-/** Karakteri ayıran tek görsel öge şapka — silüetten tanınabilmeli. */
-function drawHat(c, look, bw, bh) {
-  c.fillStyle = look.hat;
-  if (look.hatStyle === "cap") {
-    c.beginPath();
-    c.arc(0, -bh * 0.36, bw * 0.51, Math.PI, 0);
-    c.fill();
-    c.fillRect(-bw * 0.1, -bh * 0.4, bw * 0.62, 4);
-  } else if (look.hatStyle === "beanie") {
-    c.beginPath();
-    c.arc(0, -bh * 0.39, bw * 0.52, Math.PI, 0);
-    c.fill();
-    c.fillRect(-bw * 0.54, -bh * 0.41, bw * 1.08, 5);
-  } else if (look.hatStyle === "crown") {
-    const w = bw * 0.5;
-    const top = -bh * 0.52;
-    const base = -bh * 0.43;
-    c.beginPath();
-    c.moveTo(-w, base);
-    c.lineTo(-w, top + 4);
-    c.lineTo(-w * 0.45, base - 3);
-    c.lineTo(0, top - 3);
-    c.lineTo(w * 0.45, base - 3);
-    c.lineTo(w, top + 4);
-    c.lineTo(w, base);
-    c.closePath();
-    c.fill();
-  }
-  // "none": şapkasız — Bulut'un beyaz silüeti zaten ayırt edici
-}
-
-/** Karakter seçim ekranı için sabit duran önizleme. */
-export function drawCharacterPreview(c, x, y, look, scale = 1.6, dim = false) {
+/** Karakter ve mağaza önizlemesi için sabit duran çizim. */
+export function drawCharacterPreview(c, x, y, look, scale = 1.6, dim = false, cosmetics = null) {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
   c.globalAlpha = dim ? 0.28 : 1;
 
-  const bw = 22;
-  const bh = 30;
-
-  c.fillStyle = "rgba(0,0,0,.3)";
-  c.beginPath();
-  c.ellipse(0, bh / 2 + 2, bw * 0.5, 3, 0, 0, Math.PI * 2);
-  c.fill();
-
-  c.strokeStyle = "#2b4b63";
-  c.lineWidth = 4;
-  c.lineCap = "round";
-  c.beginPath();
-  c.moveTo(-3, bh / 2 - 8);
-  c.lineTo(-4, bh / 2);
-  c.moveTo(3, bh / 2 - 8);
-  c.lineTo(4, bh / 2);
-  c.stroke();
-
-  c.fillStyle = look.body;
-  roundRect(c, -bw * 0.34, -bh * 0.1, bw * 0.68, bh * 0.52, 4);
-  c.fill();
-
-  c.fillStyle = look.skin;
-  c.beginPath();
-  c.arc(0, -bh * 0.32, bw * 0.5, 0, Math.PI * 2);
-  c.fill();
-
-  drawHat(c, look, bw, bh);
-
-  c.fillStyle = "#12263a";
-  c.beginPath();
-  c.arc(bw * 0.18, -bh * 0.3, 2.1, 0, Math.PI * 2);
-  c.fill();
+  drawCharacterVisual(c, look, cosmetics, 22, 30, { run: 1.5, phase: performance.now() / 220 });
 
   c.globalAlpha = 1;
   c.restore();

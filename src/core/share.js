@@ -1,3 +1,5 @@
+import { drawCharacterVisual, drawTrailPreview } from "../render/cosmetics.js";
+
 /**
  * Paylaşılabilir skor kartı.
  *
@@ -24,7 +26,7 @@ function grad(ctx, colors, h) {
 }
 
 /** @returns {HTMLCanvasElement} */
-export function buildCard({ floor, score, combo, jumps, character, theme, streak }) {
+export function buildCard({ floor, score, combo, jumps, character, theme, streak, cosmetics = null }) {
   const cv = document.createElement("canvas");
   cv.width = CARD_W;
   cv.height = CARD_H;
@@ -97,7 +99,11 @@ export function buildCard({ floor, score, combo, jumps, character, theme, streak
   c.lineWidth = 3;
   c.stroke();
 
-  drawBigCharacter(c, CARD_W / 2 - 230, boxY + 105, character.look, 2.6);
+  // Takılı iz varsa karakterin arkasında yumuşak bir önizleme çiz
+  if (cosmetics?.trail) {
+    drawTrailPreview(c, CARD_W / 2 - 250, boxY + 110, cosmetics.trail, 1200, 1.9);
+  }
+  drawBigCharacter(c, CARD_W / 2 - 230, boxY + 105, character.look, 2.6, cosmetics);
 
   c.textAlign = "left";
   c.fillStyle = "#ffffff";
@@ -138,64 +144,11 @@ function roundRectPath(c, x, y, w, h, r) {
   c.closePath();
 }
 
-function drawBigCharacter(c, x, y, look, scale) {
+function drawBigCharacter(c, x, y, look, scale, cosmetics = null) {
   c.save();
   c.translate(x, y);
   c.scale(scale, scale);
-
-  c.fillStyle = "rgba(0,0,0,.3)";
-  c.beginPath();
-  c.ellipse(0, 20, 16, 4, 0, 0, Math.PI * 2);
-  c.fill();
-
-  c.strokeStyle = "#2b4b63";
-  c.lineWidth = 4;
-  c.lineCap = "round";
-  c.beginPath();
-  c.moveTo(-3, 8);
-  c.lineTo(-5, 18);
-  c.moveTo(3, 8);
-  c.lineTo(5, 18);
-  c.stroke();
-
-  c.fillStyle = look.body;
-  roundRectPath(c, -8, -4, 16, 14, 3);
-  c.fill();
-
-  c.fillStyle = look.skin;
-  c.beginPath();
-  c.arc(0, -12, 11, 0, Math.PI * 2);
-  c.fill();
-
-  c.fillStyle = look.hat;
-  if (look.hatStyle === "cap") {
-    c.beginPath();
-    c.arc(0, -13, 11.5, Math.PI, 0);
-    c.fill();
-    c.fillRect(-2, -15, 14, 2.5);
-  } else if (look.hatStyle === "beanie") {
-    c.beginPath();
-    c.arc(0, -14, 11.5, Math.PI, 0);
-    c.fill();
-    c.fillRect(-12, -15, 24, 3.5);
-  } else if (look.hatStyle === "crown") {
-    c.beginPath();
-    c.moveTo(-10, -18);
-    c.lineTo(-10, -25);
-    c.lineTo(-5, -20);
-    c.lineTo(0, -27);
-    c.lineTo(5, -20);
-    c.lineTo(10, -25);
-    c.lineTo(10, -18);
-    c.closePath();
-    c.fill();
-  }
-
-  c.fillStyle = "#12263a";
-  c.beginPath();
-  c.arc(4, -11, 1.8, 0, Math.PI * 2);
-  c.fill();
-
+  drawCharacterVisual(c, look, cosmetics, 22, 30, { run: 1.5, phase: 0.4 });
   c.restore();
 }
 

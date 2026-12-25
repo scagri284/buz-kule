@@ -1,7 +1,9 @@
 import { W, H, COLOR } from "../game/config.js";
 import { roundRect, drawCharacterPreview } from "../render/renderer.js";
+import { drawTrailPreview } from "../render/cosmetics.js";
 import { CHARACTERS, isUnlocked, unlockLabel } from "../game/characters.js";
 import { ACHIEVEMENTS } from "../game/achievements.js";
+import { COSMETICS, RARITY_META, SLOTS, STARTER_PACK } from "../game/cosmetics.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 const DISPLAY = "'Bungee', Impact, sans-serif";
@@ -201,12 +203,13 @@ export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null }
   }
 
   const bw = 200;
-  const by = H * 0.62;
+  const by = H * 0.61;
   button(c, regions, { x: W / 2 - bw / 2, y: by, w: bw, h: 48, label: "OYNA", action: "play", accent: true });
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 56, w: bw, h: 38, label: "KARAKTER", action: "characters" });
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 102, w: 63, h: 34, label: "AYAR", action: "settings", small: true });
-  button(c, regions, { x: W / 2 - 31, y: by + 102, w: 63, h: 34, label: "SKOR", action: "scores", small: true });
-  button(c, regions, { x: W / 2 + 37, y: by + 102, w: 63, h: 34, label: "ÖDÜL", action: "achievements", small: true });
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 56, w: 96, h: 40, label: "KARAKTER", action: "characters", small: true });
+  button(c, regions, { x: W / 2 + 4, y: by + 56, w: 96, h: 40, label: "MAĞAZA", action: "shop", accent: true, small: true });
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 104, w: 63, h: 34, label: "AYAR", action: "settings", small: true });
+  button(c, regions, { x: W / 2 - 31, y: by + 104, w: 63, h: 34, label: "SKOR", action: "scores", small: true });
+  button(c, regions, { x: W / 2 + 37, y: by + 104, w: 63, h: 34, label: "ÖDÜL", action: "achievements", small: true });
 
   c.globalAlpha = blink();
   c.fillStyle = COLOR.goldHot;
@@ -611,5 +614,343 @@ export function drawScores(c, { scores, stats }) {
   );
 
   button(c, regions, { x: W / 2 - 95, y: H * 0.81, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+  return regions;
+}
+
+/* ================= MAĞAZA ================= */
+
+const SHOP_TABS = [
+  { id: SLOTS.ACCESSORY, label: "AKSESUAR" },
+  { id: SLOTS.TRAIL, label: "İZ" },
+  { id: SLOTS.COSTUME, label: "KOSTÜM" },
+];
+
+/** Tek bir mağaza kartının önizleme kutusu (karakter + eşya veya iz). */
+function drawItemPreview(c, x, y, w, h, item, character, rarity) {
+  c.fillStyle = "rgba(4,12,22,.72)";
+  roundRect(c, x, y, w, h, 9);
+  c.fill();
+  c.strokeStyle = rarity.color;
+  c.globalAlpha = 0.45;
+  c.lineWidth = 1.2;
+  c.stroke();
+  c.globalAlpha = 1;
+
+  if (item.slot === SLOTS.TRAIL) {
+    drawTrailPreview(c, x + w / 2, y + h / 2, item.id, performance.now(), 1.05);
+  } else {
+    drawCharacterPreview(
+      c,
+      x + w / 2,
+      y + h / 2 + 5,
+      character.look,
+      1.32,
+      false,
+      { [item.slot]: item.id }
+    );
+  }
+}
+
+/** Nadirlik etiketi (SIRADAN / NADİR / EFSANEVİ / ÖZEL PAKET). */
+function drawRarityTag(c, rightX, topY, rarity) {
+  c.save();
+  c.font = `700 10px ${FONT}`;
+  const tw = c.measureText(rarity.label).width;
+  const pw = tw + 12;
+  const ph = 17;
+  c.fillStyle = rarity.bg;
+  roundRect(c, rightX - pw, topY, pw, ph, 5);
+  c.fill();
+  c.fillStyle = rarity.color;
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText(rarity.label, rightX - pw / 2, topY + ph / 2 + 0.5);
+  c.restore();
+}
+
+export function drawShop(
+  c,
+  {
+    crystals = 0,
+    owned = [],
+    equipped = {},
+    adProgress = {},
+    tab = SLOTS.ACCESSORY,
+    character,
+    confirmBuy = null,
+    notice = "",
+    hideRealMoney = false,
+  }
+) {
+  const regions = [];
+  const targetRegions = confirmBuy ? [] : regions;
+  veil(c, 0.92);
+
+  // Üst başlık + bakiye rozeti
+  c.textAlign = "left";
+  c.fillStyle = COLOR.ice;
+  c.font = `22px ${DISPLAY}`;
+  c.fillText("MAĞAZA", 22, 40);
+  drawCrystalBadge(c, W - 22, 18, crystals, "right");
+
+  // Kategori sekmeleri (AKSESUAR / İZ / KOSTÜM)
+  const tabW = 114;
+  const tabGap = 9;
+  const tabX0 = 20;
+  const tabY = 58;
+  SHOP_TABS.forEach((t, i) => {
+    const active = t.id === tab;
+    button(c, targetRegions, {
+      x: tabX0 + i * (tabW + tabGap),
+      y: tabY,
+      w: tabW,
+      h: 32,
+      label: t.label,
+      action: "shop-tab:" + t.id,
+      accent: active,
+      small: true,
+    });
+  });
+
+  // Seçili sekmedeki eşyaları listele
+  // Çocuk / bilinmeyen yaşta gerçek para ürünleri (Başlangıç Paketi sahip değilse) gizlenir
+  const items = COSMETICS.filter((item) => {
+    if (item.slot !== tab) return false;
+    if (item.starterOnly && hideRealMoney && !owned.includes(item.id)) return false;
+    return true;
+  });
+
+  const cardX = 20;
+  const cardW = W - 40;
+  const cardH = tab === SLOTS.ACCESSORY ? 114 : tab === SLOTS.TRAIL ? 128 : 168;
+  const cardGap = tab === SLOTS.ACCESSORY ? 8 : tab === SLOTS.TRAIL ? 10 : 14;
+  let y = 102;
+
+  for (const item of items) {
+    const isOwned = owned.includes(item.id);
+    const isEquipped = equipped[item.slot] === item.id;
+    const rarity = RARITY_META[item.rarity] || RARITY_META.common;
+
+    // Kart arka planı
+    c.fillStyle = isEquipped ? "rgba(255,179,71,.11)" : "rgba(255,255,255,.045)";
+    roundRect(c, cardX, y, cardW, cardH, 12);
+    c.fill();
+    c.strokeStyle = isEquipped ? "rgba(255,179,71,.60)" : "rgba(168,229,240,.16)";
+    c.lineWidth = isEquipped ? 1.8 : 1;
+    c.stroke();
+
+    // Sol önizleme kutusu
+    const prevW = 74;
+    const prevH = Math.min(cardH - 20, 96);
+    drawItemPreview(c, cardX + 10, y + (cardH - prevH) / 2, prevW, prevH, item, character, rarity);
+
+    // Sağ bilgi alanı
+    const rx = cardX + 94;
+    const rw = cardW - 104;
+
+    c.textAlign = "left";
+    c.fillStyle = isEquipped ? COLOR.goldHot : COLOR.text;
+    c.font = `700 17px ${FONT}`;
+    const title = item.starterOnly && !isOwned ? STARTER_PACK.name : item.name;
+    c.fillText(title, rx, y + 24);
+
+    drawRarityTag(c, cardX + cardW - 10, y + 10, rarity);
+
+    // Açıklama
+    c.fillStyle = COLOR.dim;
+    c.font = `600 12px ${FONT}`;
+    const descText = item.starterOnly && !isOwned ? STARTER_PACK.desc : item.desc;
+    wrapText(c, descText, rx, y + 41, rw, 14, item.slot === SLOTS.COSTUME ? 2 : 1);
+
+    // Durum / fiyat / düğmeler
+    const btnY = y + cardH - 38;
+    const btnH = 30;
+
+    if (isOwned) {
+      c.textAlign = "left";
+      c.fillStyle = isEquipped ? COLOR.gold : COLOR.ice;
+      c.font = `700 12px ${FONT}`;
+      c.fillText(isEquipped ? "TAKILI" : "SAHİPSİN", rx, btnY - 7);
+
+      if (isEquipped) {
+        button(c, targetRegions, {
+          x: rx,
+          y: btnY,
+          w: 112,
+          h: btnH,
+          label: "ÇIKAR",
+          action: "shop-unequip:" + item.slot,
+          small: true,
+        });
+      } else {
+        button(c, targetRegions, {
+          x: rx,
+          y: btnY,
+          w: 112,
+          h: btnH,
+          label: "TAK",
+          action: "shop-equip:" + item.id,
+          accent: true,
+          small: true,
+        });
+      }
+    } else if (item.starterOnly) {
+      // Başlangıç Paketi (tek seferlik, gerçek para)
+      c.textAlign = "left";
+      c.fillStyle = COLOR.goldHot;
+      c.font = `700 13px ${FONT}`;
+      c.fillText("Tek seferlik  ·  " + STARTER_PACK.priceLabel, rx, btnY - 8);
+
+      button(c, targetRegions, {
+        x: rx,
+        y: btnY,
+        w: 168,
+        h: btnH,
+        label: "SATIN AL · " + STARTER_PACK.priceLabel,
+        action: "shop-rm:" + STARTER_PACK.productId,
+        accent: true,
+        small: true,
+      });
+    } else {
+      // Kristal + (reklam veya gerçek para)
+      const missing = Math.max(0, item.crystals - crystals);
+      const canAfford = missing === 0;
+
+      // Fiyat ve yetersiz bakiye bilgisi
+      drawCrystalIcon(c, rx + 6, btnY - 12, 5.5);
+      c.textAlign = "left";
+      c.fillStyle = COLOR.ice;
+      c.font = `700 13px ${FONT}`;
+      c.fillText(String(item.crystals), rx + 16, btnY - 8);
+
+      if (!canAfford) {
+        c.fillStyle = "#ff9a76";
+        c.font = `600 12px ${FONT}`;
+        c.fillText(`(${missing} kristal eksik)`, rx + 52, btnY - 8);
+      } else {
+        c.fillStyle = COLOR.goldHot;
+        c.font = `600 12px ${FONT}`;
+        c.fillText("Alınabilir", rx + 52, btnY - 8);
+      }
+
+      const halfW = Math.floor((rw - 8) / 2);
+      const hasSecondBtn = item.ads > 0 || (item.realMoney && !hideRealMoney);
+
+      button(c, targetRegions, {
+        x: rx,
+        y: btnY,
+        w: hasSecondBtn ? halfW : 156,
+        h: btnH,
+        label: "SATIN AL",
+        action: "shop-buy-ask:" + item.id,
+        accent: canAfford,
+        small: true,
+      });
+
+      if (item.ads > 0) {
+        const done = Math.min(item.ads, adProgress[item.id] || 0);
+        button(c, targetRegions, {
+          x: rx + halfW + 8,
+          y: btnY,
+          w: halfW,
+          h: btnH,
+          label: `REKLAM ${done}/${item.ads}`,
+          action: "shop-ad:" + item.id,
+          small: true,
+        });
+      } else if (item.realMoney && !hideRealMoney) {
+        button(c, targetRegions, {
+          x: rx + halfW + 8,
+          y: btnY,
+          w: halfW,
+          h: btnH,
+          label: item.realMoney.priceLabel,
+          action: "shop-rm:" + item.realMoney.productId,
+          accent: true,
+          small: true,
+        });
+      }
+    }
+
+    y += cardH + cardGap;
+  }
+
+  // Kısa durum / uyarı metni (eksik kristal, satın alındı vb.)
+  if (notice && !confirmBuy) {
+    c.textAlign = "center";
+    c.fillStyle = COLOR.goldHot;
+    c.font = `700 13px ${FONT}`;
+    c.fillText(notice, W / 2, H - 72);
+  }
+
+  // Alt geri düğmesi
+  button(c, targetRegions, {
+    x: W / 2 - 95,
+    y: H - 56,
+    w: 190,
+    h: 42,
+    label: "GERİ",
+    action: "menu",
+    accent: true,
+  });
+
+  // Harcama öncesi onay penceresi
+  if (confirmBuy) {
+    veil(c, 0.74);
+    const bx = 34;
+    const bw = W - 68;
+    const bh = 276;
+    const by = H * 0.27;
+    const rarity = RARITY_META[confirmBuy.rarity] || RARITY_META.common;
+
+    c.fillStyle = "#0b1a2a";
+    roundRect(c, bx, by, bw, bh, 14);
+    c.fill();
+    c.strokeStyle = "rgba(255,179,71,.55)";
+    c.lineWidth = 2;
+    c.stroke();
+
+    c.textAlign = "center";
+    c.fillStyle = COLOR.gold;
+    c.font = `16px ${DISPLAY}`;
+    c.fillText("SATIN ALMAYI ONAYLA", W / 2, by + 34);
+
+    drawItemPreview(c, W / 2 - 40, by + 50, 80, 84, confirmBuy, character, rarity);
+
+    c.fillStyle = COLOR.text;
+    c.font = `700 18px ${FONT}`;
+    c.fillText(confirmBuy.name, W / 2, by + 158);
+
+    c.fillStyle = COLOR.ice;
+    c.font = `600 14px ${FONT}`;
+    c.fillText(`${confirmBuy.crystals} Buz Kristali harcanacak.`, W / 2, by + 182);
+
+    const remain = Math.max(0, crystals - confirmBuy.crystals);
+    c.fillStyle = COLOR.dim;
+    c.font = `600 13px ${FONT}`;
+    c.fillText(`Kalan bakiye: ${remain} kristal`, W / 2, by + 202);
+
+    const halfBtn = (bw - 44) / 2;
+    button(c, regions, {
+      x: bx + 16,
+      y: by + 218,
+      w: halfBtn,
+      h: 42,
+      label: "VAZGEÇ",
+      action: "shop-buy-cancel",
+      small: true,
+    });
+    button(c, regions, {
+      x: bx + 28 + halfBtn,
+      y: by + 218,
+      w: halfBtn,
+      h: 42,
+      label: "ONAYLA",
+      action: "shop-buy-confirm",
+      accent: true,
+      small: true,
+    });
+  }
+
   return regions;
 }

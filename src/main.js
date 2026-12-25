@@ -4,9 +4,10 @@ import { Renderer, drawTutorial } from "./render/renderer.js";
 import { drawHUD } from "./render/hud.js";
 import {
   drawMenu, drawPause, drawDead, drawSettings, drawScores,
-  drawCharacters, drawAchievements,
+  drawCharacters, drawAchievements, drawShop,
 } from "./ui/screens.js";
 import { getCharacter, newlyUnlocked } from "./game/characters.js";
+import { getCosmetic, SLOTS } from "./game/cosmetics.js";
 import { evaluate as evalAchievements, updateStreak } from "./game/achievements.js";
 import { buildCard, shareCard } from "./core/share.js";
 import { createLoop } from "./core/loop.js";
@@ -25,7 +26,7 @@ const pauseBtn = document.getElementById("btn-pause");
 
 if (isTouch) document.body.classList.add("touch");
 
-let screen = "menu"; // menu | game | settings | scores | characters | achievements
+let screen = "menu"; // menu | game | settings | scores | characters | achievements | shop
 let regions = [];
 let lastRun = null;
 let diedAt = 0;
@@ -37,6 +38,9 @@ let confirmWipe = false;    // ayarlarda sıfırlama onayı açık mı
 let settingsNotice = "";    // ayarlar ekranında kısa bilgi metni
 let dailyBanner = null;     // yeni gün açılışında gösterilen günlük ödül bilgisi
 let lastRunCrystals = null; // son oyunda kazanılan kristal dökümü
+let shopTab = SLOTS.ACCESSORY; // mağazada aktif sekme
+let shopConfirmItem = null;    // satın alma onayı bekleyen kozmetik
+let shopNotice = "";           // mağaza ekranı durum mesajı
 
 // Bakiye ve kazanılan kristal için sayarak artma animasyonu
 const crystalAnim = {
@@ -176,6 +180,7 @@ world.input = input;
 function startGame() {
   unlockAudio();
   world.setCharacter(getCharacter(store.character()));
+  world.setCosmetics(store.equippedCosmetics());
   // Öğretici yalnızca ilk oyunda, bir kez
   world.start(!store.tutorialDone());
   screen = "game";
@@ -183,6 +188,8 @@ function startGame() {
   lastUnlocks = [];
   lastRunCrystals = null;
   dailyBanner = null;
+  shopConfirmItem = null;
+  shopNotice = "";
   shareState = null;
   startCrystalCount(store.crystals(), 0, store.crystals());
   loop.resync();
@@ -202,6 +209,7 @@ async function doShare() {
       character: world.character,
       theme: world.theme,
       streak: store.stats().streak ?? 0,
+      cosmetics: store.equippedCosmetics(),
     });
     const res = await shareCard(card, lastRunResult);
     const msg = {
@@ -231,6 +239,9 @@ function toMenu() {
   screen = "menu";
   confirmWipe = false;
   settingsNotice = "";
+  shopConfirmItem = null;
+  shopNotice = "";
+  world.setCosmetics(store.equippedCosmetics());
   audio.stopMusic();
   platform.releaseWakeLock();
   checkDailyLogin();
@@ -263,6 +274,74 @@ function doAction(action) {
     screen = "achievements";
     return;
   }
+  if (action === "shop") {
+    screen = "shop";
+    shopConfirmItem = null;
+    shopNotice = "";
+    return;
+  }
+  if (action.startsWith("shop-tab:")) {
+    shopTab = action.slice(9);
+    shopConfirmItem = null;
+    shopNotice = "";
+    return;
+  }
+  if (action.startsWith("shop-buy-ask:")) {
+    const item = getCosmetic(action.slice(13));
+    if (!item || store.hasCosmetic(item.id)) return;
+    const missing = Math.max(0, item.crystals - store.crystals());
+    if (missing > 0) {
+      shopNotice = `${missing} kristal eksik`;
+      return;
+    }
+    shopConfirmItem = item;
+    shopNotice = "";
+    return;
+  }
+  if (action === "shop-buy-cancel") {
+    shopConfirmItem = null;
+    return;
+  }
+  if (action === "shop-buy-confirm") {
+    if (!shopConfirmItem) return;
+    const res = store.buyCosmeticWithCrystals(shopConfirmItem.id);
+    shopConfirmItem = null;
+    if (res.ok) {
+      startCrystalCount(res.balance, 0, res.balance);
+      world.setCosmetics(store.equippedCosmetics());
+      audio.sfxRecord();
+      shopNotice = `${res.item.name} alındı ve takıldı`;
+    } else if (res.reason === "insufficient") {
+      shopNotice = `${res.missing} kristal eksik`;
+    }
+    return;
+  }
+  if (action.startsWith("shop-equip:")) {
+    const id = action.slice(11);
+    if (store.equipCosmetic(id)) {
+      world.setCosmetics(store.equippedCosmetics());
+      const item = getCosmetic(id);
+      shopNotice = item ? `${item.name} takıldı` : "";
+    }
+    return;
+  }
+  if (action.startsWith("shop-unequip:")) {
+    const slot = action.slice(13);
+    store.unequipCosmetic(slot);
+    world.setCosmetics(store.equippedCosmetics());
+    shopNotice = "Eşya çıkarıldı";
+    return;
+  }
+  if (action.startsWith("shop-ad:")) {
+    // Reklam servisi Aşama 5'te bağlanacak — burada bedava ilerleme verilmez
+    shopNotice = "Ödüllü reklam akışı Aşama 5'te bağlanacak";
+    return;
+  }
+  if (action.startsWith("shop-rm:")) {
+    // Ödeme servisi Aşama 5'te bağlanacak — burada bedava ödül verilmez
+    shopNotice = "Test ödeme akışı Aşama 5'te bağlanacak";
+    return;
+  }
   if (action === "share") {
     doShare();
     return;
@@ -287,6 +366,8 @@ function doAction(action) {
     confirmWipe = false;
     dailyBanner = null;
     startCrystalCount(store.crystals(), 0, store.crystals());
+    world.setCharacter(getCharacter(store.character()));
+    world.setCosmetics(store.equippedCosmetics());
     settingsNotice = "İlerleme sıfırlandı (gerçek para alımları korundu)";
     audio.setEnabled("sound", store.settings().sound);
     audio.setEnabled("music", store.settings().music);
@@ -393,10 +474,12 @@ function render(alpha) {
 
   renderer.backdrop(world.theme, world.camY, world.intensity);
   renderer.walls(world.theme, world.camY);
+  // Kozmetik izi katlardan önce çizilir ki platformları görmeyi zorlaştırmasın
+  renderer.trail(world.trail, world.cosmetics.trail, world.camY, alpha);
   renderer.floors(world.tower, world.theme, world.camY);
   renderer.speedLines(world.speedLines, world.camY);
   renderer.particles(world.particles, world.camY, alpha);
-  if (world.state !== STATE.DEAD) renderer.player(world.player, world.camY, alpha);
+  if (world.state !== STATE.DEAD) renderer.player(world.player, world.camY, alpha, world.cosmetics);
   renderer.dangerBand();
   renderer.popups(world.popups);
 
@@ -411,6 +494,18 @@ function render(alpha) {
     regions = drawCharacters(c, { stats: st, selectedId: store.character() });
   } else if (screen === "achievements") {
     regions = drawAchievements(c, { unlockedIds: store.achievements(), stats: st });
+  } else if (screen === "shop") {
+    regions = drawShop(c, {
+      crystals: crystalAnim.shown,
+      owned: store.ownedCosmetics(),
+      equipped: store.equippedCosmetics(),
+      adProgress: store.adProgressMap(),
+      tab: shopTab,
+      character: getCharacter(store.character()),
+      confirmBuy: shopConfirmItem,
+      notice: shopNotice,
+      hideRealMoney: false,
+    });
   } else if (screen === "menu") {
     regions = drawMenu(c, {
       stats: st,
@@ -470,6 +565,8 @@ function boot(saved) {
     store.stats().bestFloor = saved.bestFloor;
     store.save();
   }
+  world.setCharacter(getCharacter(store.character()));
+  world.setCosmetics(store.equippedCosmetics());
   crystalAnim.shown = store.crystals();
   crystalAnim.target = store.crystals();
   checkDailyLogin();

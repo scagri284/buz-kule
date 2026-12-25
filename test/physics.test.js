@@ -8,7 +8,8 @@ import { World, STATE } from "../src/game/world.js";
 import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
 import { updateStreak, evaluate } from "../src/game/achievements.js";
 import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES } from "../src/game/config.js";
-import { floorCrystals, comboCrystals, dailyRewardForStreak } from "../src/game/economy.js";
+import { floorCrystals, comboCrystals, dailyRewardForStreak, SHOP_PRICES } from "../src/game/economy.js";
+import { COSMETICS, SLOTS, getCosmetic } from "../src/game/cosmetics.js";
 import * as store from "../src/core/storage.js";
 
 /**
@@ -604,4 +605,126 @@ test("dünya ölümde kat ve biten combo kristallerini raporlar", () => {
   assert.equal(deathResult.floorCrystals, 18);
   assert.equal(deathResult.comboCrystals, 5);
   assert.equal(deathResult.crystals, 23);
+});
+
+/* ---------- Aşama 3: Mağaza ve 8 kozmetik ---------- */
+
+test("mağazada 8 kozmetik + Altın Kaşif paketi doğru fiyatlarla tanımlı", () => {
+  const common = COSMETICS.filter((c) => c.rarity === "common");
+  const rare = COSMETICS.filter((c) => c.rarity === "rare");
+  const legendary = COSMETICS.filter((c) => c.rarity === "legendary");
+  const starter = COSMETICS.filter((c) => c.starterOnly);
+
+  assert.equal(common.length, 4);
+  assert.equal(rare.length, 3);
+  assert.equal(legendary.length, 1);
+  assert.equal(starter.length, 1);
+
+  for (const c of common) {
+    assert.equal(c.crystals, SHOP_PRICES.common.crystals);
+    assert.equal(c.ads, SHOP_PRICES.common.ads);
+  }
+  for (const r of rare) {
+    assert.equal(r.crystals, SHOP_PRICES.rare.crystals);
+    assert.equal(r.ads, SHOP_PRICES.rare.ads);
+  }
+  assert.equal(legendary[0].crystals, SHOP_PRICES.legendary.crystals);
+  assert.equal(starter[0].id, "altin-kasif");
+});
+
+test("kristal ile satın alma, yetersiz bakiye ve tekrar alım koruması", () => {
+  store.resetAll();
+  store.addCrystals(300, "test:seed-1");
+
+  // 500 kristallik eşya için 200 eksik dönmeli, bakiye değişmemeli
+  const fail = store.buyCosmeticWithCrystals("kirmizi-atki");
+  assert.equal(fail.ok, false);
+  assert.equal(fail.reason, "insufficient");
+  assert.equal(fail.missing, 200);
+  assert.equal(store.crystals(), 300);
+  assert.equal(store.hasCosmetic("kirmizi-atki"), false);
+
+  // 200 daha ekle → satın alım başarılı olur ve otomatik takılır
+  store.addCrystals(200, "test:seed-2");
+  const ok = store.buyCosmeticWithCrystals("kirmizi-atki");
+  assert.equal(ok.ok, true);
+  assert.equal(store.crystals(), 0);
+  assert.equal(store.hasCosmetic("kirmizi-atki"), true);
+  assert.equal(store.equippedCosmetics().accessory, "kirmizi-atki");
+
+  // Aynı eşyayı ikinci kez almaya çalışınca reddedilmeli
+  store.addCrystals(500, "test:seed-3");
+  const dup = store.buyCosmeticWithCrystals("kirmizi-atki");
+  assert.equal(dup.ok, false);
+  assert.equal(dup.reason, "owned");
+  assert.equal(store.crystals(), 500);
+});
+
+test("her türden bir eşya aynı anda takılır ve fizik değişmez", () => {
+  store.resetAll();
+  store.addCrystals(6000, "test:rich");
+
+  store.buyCosmeticWithCrystals("penguen-sapkasi");
+  store.buyCosmeticWithCrystals("yildiz-izi");
+  store.buyCosmeticWithCrystals("buz-sovalyesi");
+
+  assert.deepEqual(store.equippedCosmetics(), {
+    accessory: "penguen-sapkasi",
+    trail: "yildiz-izi",
+    costume: "buz-sovalyesi",
+  });
+
+  store.unequipCosmetic(SLOTS.TRAIL);
+  assert.equal(store.equippedCosmetics().trail, null);
+  assert.equal(store.equipCosmetic("yildiz-izi"), true);
+  assert.equal(store.equippedCosmetics().trail, "yildiz-izi");
+
+  // Kozmetik takmak oyuncunun fiziğini değiştirmez
+  const w1 = new World({});
+  w1.input = { ...noInput, right: true };
+  w1.setCharacter(getCharacter("harun"));
+  w1.setCosmetics({ accessory: null, trail: null, costume: null });
+  w1.start(false);
+
+  const w2 = new World({});
+  w2.input = { ...noInput, right: true };
+  w2.setCharacter(getCharacter("harun"));
+  w2.setCosmetics(store.equippedCosmetics());
+  w2.start(false);
+
+  for (let i = 0; i < 20; i++) {
+    w1.update();
+    w2.update();
+  }
+  assert.equal(w1.player.x, w2.player.x, "kozmetik yatay hareketi değiştirmemeli");
+  assert.equal(w1.player.vx, w2.player.vx, "kozmetik hızı değiştirmemeli");
+
+  // İz parçacığı yalnızca iz takılıyken üretilir
+  let trailCount = 0;
+  w2.trail.forEach(() => trailCount++);
+  assert.ok(trailCount > 0, "iz takılıyken hareket izi parçacığı üretilmeli");
+});
+
+test("reklam ilerlemesi hedefe ulaşınca kozmetiği açar", () => {
+  store.resetAll();
+  const s1 = store.incrementCosmeticAdProgress("kar-gozlugu");
+  assert.equal(s1.progress, 1);
+  assert.equal(s1.required, 2);
+  assert.equal(s1.unlocked, false);
+  assert.equal(store.hasCosmetic("kar-gozlugu"), false);
+
+  const s2 = store.incrementCosmeticAdProgress("kar-gozlugu");
+  assert.equal(s2.progress, 2);
+  assert.equal(s2.unlocked, true);
+  assert.equal(store.hasCosmetic("kar-gozlugu"), true);
+});
+
+test("sıfırlama sonrası gerçek parayla alınan kostüm envanterde kalır", () => {
+  store.resetAll();
+  store.recordRealMoneyPurchase("baslangic_paketi", ["altin-kasif"]);
+  assert.equal(store.hasCosmetic("altin-kasif"), true);
+
+  store.resetAll();
+  assert.equal(store.hasCosmetic("altin-kasif"), true, "gerçek parayla alınan kostüm silinmemeli");
+  assert.equal(getCosmetic("altin-kasif")?.slot, SLOTS.COSTUME);
 });

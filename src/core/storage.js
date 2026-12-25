@@ -1,5 +1,6 @@
 import { dailyRewardForStreak } from "../game/economy.js";
 import { today, updateStreak } from "../game/achievements.js";
+import { getCosmetic, SLOTS } from "../game/cosmetics.js";
 
 /**
  * Kalıcı veri. localStorage her ortamda çalışmaz (gizli sekme, engellenmiş
@@ -44,6 +45,16 @@ const DEFAULTS = {
     lastDailyDate: null, // günlük giriş ödülünün en son verildiği YYYY-MM-DD tarihi
     claimedRewards: [],  // aynı ödülün iki kez verilmesini önleyen anahtarlar
   },
+  // Mağaza ve kozmetik envanteri (Aşama 3)
+  cosmetics: {
+    owned: [], // sahip olunan kozmetik id'leri
+    equipped: {
+      accessory: null,
+      trail: null,
+      costume: null,
+    },
+    adProgress: {}, // { [itemId]: izlenenReklamSayisi }
+  },
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -73,6 +84,27 @@ function normalizeCache() {
   }
   if (!Array.isArray(cache.purchases?.cosmetics)) {
     cache.purchases.cosmetics = [];
+  }
+  if (!cache.cosmetics || typeof cache.cosmetics !== "object") {
+    cache.cosmetics = structuredClone(DEFAULTS.cosmetics);
+  }
+  if (!Array.isArray(cache.cosmetics.owned)) cache.cosmetics.owned = [];
+  if (!cache.cosmetics.equipped || typeof cache.cosmetics.equipped !== "object") {
+    cache.cosmetics.equipped = { accessory: null, trail: null, costume: null };
+  }
+  if (!cache.cosmetics.adProgress || typeof cache.cosmetics.adProgress !== "object") {
+    cache.cosmetics.adProgress = {};
+  }
+  // Gerçek parayla alınan kozmetikler her zaman sahip olunanlar listesinde bulunsun
+  for (const cid of cache.purchases.cosmetics) {
+    if (!cache.cosmetics.owned.includes(cid)) cache.cosmetics.owned.push(cid);
+  }
+  // Yalnızca sahip olunan ve geçerli eşyalar takılı kalabilir
+  for (const slot of Object.values(SLOTS)) {
+    const id = cache.cosmetics.equipped[slot];
+    if (id && (!cache.cosmetics.owned.includes(id) || !getCosmetic(id))) {
+      cache.cosmetics.equipped[slot] = null;
+    }
   }
 }
 
@@ -204,8 +236,88 @@ export function recordRealMoneyPurchase(productId, cosmeticIds = []) {
     if (!cache.purchases.cosmetics.includes(id)) {
       cache.purchases.cosmetics.push(id);
     }
+    if (!cache.cosmetics.owned.includes(id)) {
+      cache.cosmetics.owned.push(id);
+    }
   }
   save();
+}
+
+export const ownedCosmetics = () => cache.cosmetics.owned;
+export const equippedCosmetics = () => cache.cosmetics.equipped;
+export const adProgressMap = () => cache.cosmetics.adProgress;
+
+export function hasCosmetic(id) {
+  return cache.cosmetics.owned.includes(id);
+}
+
+export function hasProduct(productId) {
+  return cache.purchases.products.includes(productId);
+}
+
+export function adProgressFor(id) {
+  return Math.max(0, Math.floor(Number(cache.cosmetics.adProgress[id]) || 0));
+}
+
+/**
+ * Bir kozmetiği Buz Kristali ile satın alır.
+ * Yetersiz bakiyede kaç kristal eksik olduğunu döndürür, bakiyeyi eksiye düşürmez.
+ */
+export function buyCosmeticWithCrystals(id) {
+  const item = getCosmetic(id);
+  if (!item) return { ok: false, reason: "invalid", missing: 0, balance: crystals() };
+  if (hasCosmetic(id)) return { ok: false, reason: "owned", missing: 0, balance: crystals() };
+  if (!item.crystals || item.crystals <= 0) {
+    return { ok: false, reason: "not-for-crystals", missing: 0, balance: crystals() };
+  }
+
+  const paid = spendCrystals(item.crystals);
+  if (!paid.ok) {
+    return { ok: false, reason: "insufficient", missing: paid.missing, balance: paid.balance };
+  }
+
+  cache.cosmetics.owned.push(id);
+  // Alınan kozmetik hemen o slota takılır (oyuncu isterse ÇIKAR diyebilir)
+  cache.cosmetics.equipped[item.slot] = id;
+  save();
+  return { ok: true, item, spent: paid.spent, balance: crystals() };
+}
+
+/**
+ * Reklamla eşya açma ilerlemesini 1 artırır; hedef dolunca eşyayı açar.
+ */
+export function incrementCosmeticAdProgress(id) {
+  const item = getCosmetic(id);
+  if (!item || !item.ads || hasCosmetic(id)) {
+    return { ok: false, progress: adProgressFor(id), required: item?.ads || 0, unlocked: false };
+  }
+  const next = Math.min(item.ads, adProgressFor(id) + 1);
+  cache.cosmetics.adProgress[id] = next;
+  let unlocked = false;
+  if (next >= item.ads) {
+    cache.cosmetics.owned.push(id);
+    cache.cosmetics.equipped[item.slot] = id;
+    unlocked = true;
+  }
+  save();
+  return { ok: true, progress: next, required: item.ads, unlocked };
+}
+
+/** Sahip olunan bir kozmetiği kendi slotuna takar. */
+export function equipCosmetic(id) {
+  const item = getCosmetic(id);
+  if (!item || !hasCosmetic(id)) return false;
+  cache.cosmetics.equipped[item.slot] = id;
+  save();
+  return true;
+}
+
+/** Belirli bir slottaki kozmetiği çıkarır. */
+export function unequipCosmetic(slot) {
+  if (!(slot in cache.cosmetics.equipped)) return false;
+  cache.cosmetics.equipped[slot] = null;
+  save();
+  return true;
 }
 
 export function setCharacter(id) {
@@ -252,5 +364,7 @@ export function resetAll() {
   const preservedPurchases = structuredClone(cache.purchases);
   cache = structuredClone(DEFAULTS);
   cache.purchases = preservedPurchases;
+  // Gerçek parayla alınan kozmetikler sıfırlamadan sonra da envanterde kalsın
+  cache.cosmetics.owned = [...preservedPurchases.cosmetics];
   save();
 }

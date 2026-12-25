@@ -6,7 +6,7 @@ import {
 import { Player } from "./player.js";
 import { Tower } from "./tower.js";
 import { Combo } from "./combo.js";
-import { Particles, Popups, SpeedLines } from "./particles.js";
+import { Particles, Popups, SpeedLines, TrailParticles } from "./particles.js";
 import { Tutorial } from "./tutorial.js";
 import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
 import { floorCrystals, comboCrystals } from "./economy.js";
@@ -34,9 +34,11 @@ export class World {
     this.particles = new Particles();
     this.popups = new Popups();
     this.speedLines = new SpeedLines();
+    this.trail = new TrailParticles();
     this.on = handlers;
     this.state = STATE.MENU;
     this.character = getCharacter(DEFAULT_CHARACTER);
+    this.cosmetics = { accessory: null, trail: null, costume: null };
     this.tutorial = new Tutorial(false);
     this.reset();
   }
@@ -44,6 +46,15 @@ export class World {
   setCharacter(char) {
     this.character = char;
     this.player.setCharacter(char);
+  }
+
+  /** Takılı kozmetik kimliklerini günceller (fizik değerlerini etkilemez). */
+  setCosmetics(cosmetics) {
+    this.cosmetics = {
+      accessory: cosmetics?.accessory || null,
+      trail: cosmetics?.trail || null,
+      costume: cosmetics?.costume || null,
+    };
   }
 
   reset() {
@@ -54,6 +65,7 @@ export class World {
     this.particles.clear();
     this.popups.clear();
     this.speedLines.clear();
+    this.trail.clear();
 
     this.camY = GROUND_Y - H + 80;
     this.scrollSpeed = 0;
@@ -178,6 +190,19 @@ export class World {
       );
     }
 
+    // --- kozmetik izi: hareket ederken oyuncunun arkasında hafif parçacık bırakır ---
+    if (
+      this.cosmetics.trail &&
+      this.frames % 2 === 0 &&
+      (Math.abs(this.player.vx) > 0.7 || Math.abs(this.player.vy) > 0.9)
+    ) {
+      this.trail.spawn(
+        this.player.x - this.player.face * 6,
+        this.player.y + 4,
+        this.cosmetics.trail
+      );
+    }
+
     // --- öğretici ---
     if (this.tutorial.active) {
       const justFinished = this.tutorial.update(this, this.frames);
@@ -230,6 +255,7 @@ export class World {
     this.particles.update();
     this.popups.update();
     this.speedLines.update();
+    this.trail.update();
     this.shake *= 0.86;
   }
 }

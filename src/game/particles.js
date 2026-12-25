@@ -99,3 +99,71 @@ export class SpeedLines {
     }
   }
 }
+
+/**
+ * Kozmetik hareket izleri için havuzlanmış parçacık dizisi.
+ * Platformları kapatmaması için küçük, kısa ömürlü ve sınırlı sayıdadır.
+ */
+const MAX_TRAIL = 72;
+
+export class TrailParticles {
+  constructor() {
+    this.pool = new Array(MAX_TRAIL);
+    for (let i = 0; i < MAX_TRAIL; i++) {
+      this.pool[i] = {
+        x: 0, y: 0, px: 0, py: 0,
+        vx: 0, vy: 0, life: 0, decay: 0.05,
+        r: 3, rot: 0, alt: false, alive: false,
+      };
+    }
+    this.cursor = 0;
+  }
+
+  clear() {
+    for (const p of this.pool) p.alive = false;
+  }
+
+  spawn(x, y, trailId) {
+    const p = this.pool[this.cursor];
+    this.cursor = (this.cursor + 1) % MAX_TRAIL;
+    p.x = p.px = x + (Math.random() - 0.5) * 10;
+    p.y = p.py = y + (Math.random() - 0.5) * 10;
+    p.life = 1;
+    p.rot = Math.random() * Math.PI;
+    p.alt = this.cursor % 2 === 0;
+    if (trailId === "kar-izi") {
+      p.vx = (Math.random() - 0.5) * 0.6;
+      p.vy = 0.55 + Math.random() * 0.5;
+      p.r = 3.2 + Math.random() * 1.4;
+      p.decay = 0.042;
+    } else if (trailId === "alev-izi") {
+      p.vx = (Math.random() - 0.5) * 0.8;
+      p.vy = -0.8 - Math.random() * 0.7;
+      p.r = 3.0 + Math.random() * 1.5;
+      p.decay = 0.055;
+    } else {
+      // yildiz-izi
+      p.vx = (Math.random() - 0.5) * 0.7;
+      p.vy = (Math.random() - 0.5) * 0.5;
+      p.r = 3.0 + Math.random() * 1.4;
+      p.decay = 0.048;
+    }
+    p.alive = true;
+  }
+
+  update() {
+    for (const p of this.pool) {
+      if (!p.alive) continue;
+      p.px = p.x;
+      p.py = p.y;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+      if (p.life <= 0) p.alive = false;
+    }
+  }
+
+  forEach(fn) {
+    for (const p of this.pool) if (p.alive) fn(p);
+  }
+}
