@@ -569,10 +569,15 @@ func render(alpha):
 	renderer.walls(world.theme, world.cam_y)
 	# Dikey rüzgâr sütunu, rekor çizgisi ve kozmetik izi katlardan önce çizilir (platformları kapatmaz)
 	renderer.updrafts(world.tower, world.cam_y)
+	renderer.bursts(world.bursts, "confetti", world.cam_y)  # katların arkasında: basılacak yeri kapatmaz
 	if screen == "game":
 		renderer.record_line(world.record_floor, world.record_broken, world.cam_y, world.mode)
 	renderer.trail(world.trail, world.cosmetics.trail, world.cam_y, alpha)
 	renderer.floors(world.tower, world.theme, world.cam_y)
+	renderer.bursts(world.bursts, "shatter", world.cam_y)
+	renderer.bursts(world.bursts, "dust", world.cam_y)
+	renderer.frost_nova(world.frost_nova, world.cam_y, not effects.flash)
+	renderer.pickups(world.tower, world.cam_y)
 	renderer.lanterns(world.tower, world.cam_y)
 	renderer.shields(world.tower, world.cam_y)
 	renderer.magnets(world.tower, world.cam_y)

@@ -1196,12 +1196,12 @@ static func t51():
 	world.start(false, { "mode": "classic", "record_floor": 3 })
 
 	# 4. kata inişi simüle et
-	world.handle_landing({ "n": 4 }, 0.5)
+	world.handle_landing({ "n": 4, "x": 100, "y": 0, "w": 120 }, 0.5)
 	equal(Util.g(world, "record_broken"), true)
 	equal(hits[0], 1)
 
 	# 5. kata çıkınca tekrar kutlama tetiklenmemeli
-	world.handle_landing({ "n": 5 }, 0.5)
+	world.handle_landing({ "n": 5, "x": 100, "y": 0, "w": 120 }, 0.5)
 	equal(hits[0], 1)
 
 
@@ -1581,8 +1581,8 @@ static func t65():
 	equal(Util.g(world, "fever"), true, "10+ kat combo'da Fever aktif olmalı")
 
 	# 50. kata çıkınca Zirve Kemeri olayı yalnızca 1 kez yayınlanmalı
-	world.handle_landing({ "n": 50 }, 0.5)
-	world.handle_landing({ "n": 51 }, 0.5)
+	world.handle_landing({ "n": 50, "x": 100, "y": 0, "w": 120 }, 0.5)
+	world.handle_landing({ "n": 51, "x": 100, "y": 0, "w": 120 }, 0.5)
 	equal(milestones, [50])
 
 
@@ -1611,7 +1611,7 @@ static func t67():
 	world.input = Util.merged([no_input])
 	world.start(false)
 
-	world.handle_landing({ "n": 75 }, 0.5)
+	world.handle_landing({ "n": 75, "x": 100, "y": 0, "w": 120 }, 0.5)
 	equal(falcon_events, [75])
 	ok(world.falcon, "75. katta Buz Şahini doğmalı")
 
@@ -1671,6 +1671,75 @@ static func t69():
 	equal(Store.settings().shake, false)
 	Store.load_text("")
 	Store.path = old_path
+
+
+# buz patlaması yalnız yüksek combo kademesinde çıkar, süresi dolunca kaybolur
+static func t70():
+	var w = World.new()
+	w.start(false, { "mode": "daily", "date": "2026-12-25" })
+	var fl = w.tower.floors[1]
+	w.player.jump_from = fl.n - 9
+	w.handle_landing(fl, 0.5)
+	equal(w.frost_nova.floor_ == null, true, "9 katlık combo patlatmamalı")
+	w.player.jump_from = fl.n - 4
+	w.handle_landing(fl, 0.5)
+	equal(w.frost_nova.floor_ == fl, true, "13 katlık combo patlatmalı")
+	for i in Fx.FrostNova.FRAMES * Fx.FrostNova.TICKS:
+		w.frost_nova.update()
+	equal(w.frost_nova.floor_ == null, true, "süre dolunca bitmeli")
+	w.frost_nova.spawn(100, fl)
+	fl.broken = true
+	w.frost_nova.update()
+	equal(w.frost_nova.floor_ == null, true, "kat kırılınca kaybolmalı")
+
+
+# kırılan kat parçalanır, dalış inişi toz çıkarır, rekor bir kez konfeti patlatır; hepsi kendiliğinden biter
+static func t71():
+	var count = func(w, kind): return w.bursts.items.filter(func(b): return b.kind == kind).size()
+	var w = World.new()
+	w.start(false, { "mode": "daily", "date": "2026-12-25", "record_floor": 3 })
+	w.input = Util.merged([no_input])
+	var fl = w.tower.floors[1]
+	fl.kind = "cracked"
+	fl.cracking = true
+	fl.crack_timer = 1
+	fl.w = 120.0
+	w.update()
+	equal(fl.broken, true)
+	equal(count.call(w, "shatter"), 3, "120 birimlik kat 3 parça olmalı")
+
+	w.handle_landing({ "n": 4, "x": 100, "y": 0, "w": 120 }, 0.5)
+	w.handle_landing({ "n": 5, "x": 100, "y": 0, "w": 120 }, 0.5)
+	equal(count.call(w, "confetti"), 1, "rekor konfetisi bir kez çıkmalı")
+
+	var on = { "x": 50.0, "y": 0.0, "w": 100.0, "broken": false }
+	w.bursts.spawn("dust", 80, 0, on)
+	on.broken = true
+	w.bursts.update()
+	equal(count.call(w, "dust"), 0, "toz kırılan katla kaybolmalı")
+	for i in 120:
+		w.bursts.update()
+	equal(w.bursts.items.size(), 0, "efektler bitince silinmeli")
+
+
+# dalıştan iniş toz çıkarır, sıradan iniş çıkarmaz
+static func t72():
+	for dive in [false, true]:
+		var w = World.new()
+		w.start(false, { "mode": "daily", "date": "2026-12-25" })
+		w.input = Util.merged([no_input])
+		w.player.y -= 120
+		w.player.py = w.player.y
+		w.player.vy = 6.0
+		w.player.on_ground = false
+		w.player.ground_floor = null
+		w.player.diving = dive
+		var seen = false
+		for i in 60:
+			w.update()
+			seen = seen or w.bursts.items.any(func(b): return b.kind == "dust")
+		equal(w.player.on_ground, true)
+		equal(seen, dive)
 
 
 static func all():
@@ -1744,4 +1813,7 @@ static func all():
 		["Buz Şahini 75. katta doğar, geçerken altın yağmuru bırakır", t67],
 		["Tırmanıcı Rütbesi toplam kata göre yükselir ve rütbe ödülü yalnızca bir kez ödenir", t68],
 		["sarsıntı ve parlama ayarı olmayan eski kayıt, ikisi de açık olarak yüklenir ve kapatılabilir", t69],
+		["buz patlaması yalnız yüksek combo kademesinde çıkar, süresi dolunca kaybolur", t70],
+		["kırılan kat parçalanır, rekor bir kez konfeti patlatır, efektler kendiliğinden biter", t71],
+		["dalıştan iniş toz çıkarır, sıradan iniş çıkarmaz", t72],
 	]

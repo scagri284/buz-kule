@@ -39,6 +39,7 @@ const SHIELD_RESCUE_VY = -17.8  # Kalkan kurtarma fırlatma hızı
 const PORTAL_FROM_FLOOR = 45  # Hız Kapısı / Portal çifti kaçıncı kattan sonra çıkar
 const PORTAL_EVERY = 24  # Kaç katta bir portal çifti çıkar
 const PORTAL_COOLDOWN = 30  # Portal geçişi sonrası tekrar tetiklenmeme süresi (kare)
+const NOVA_COMBO_FLOORS = 13  # Bu combo eşiğinden sonraki her kademede buz patlaması çıkar
 const FEVER_COMBO_FLOORS = 10  # Coşku (Fever) aurasının açıldığı combo eşiği
 const MAGNET_FROM_FLOOR = 20  # Buz Mıknatısı kaçıncı kattan sonra çıkar
 const MAGNET_EVERY = 26  # Kaç katta bir Buz Mıknatısı çıkar

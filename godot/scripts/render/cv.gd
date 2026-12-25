@@ -735,6 +735,13 @@ func fill_rect(x: float, y: float, w: float, h: float):
 		RenderingServer.canvas_item_add_rect(_use(false, _t), Rect2(x, y, w, h).abs(), c)
 
 
+## Resmin bir parçasını keskin piksellerle çizer.
+func draw_sprite(tex: Texture2D, src: Rect2, x: float, y: float):
+	_held.append(tex)
+	var item := _use(false, _t)
+	RenderingServer.canvas_item_add_texture_rect_region(item, Rect2(x, y, src.size.x, src.size.y), tex.get_rid(), src, Color(1, 1, 1, global_alpha))
+
+
 # ---------- çizgi ----------
 func stroke():
 	if _shape != null and _shape[0] == "rr" and _dash.is_empty() and _shape[1] == _t:

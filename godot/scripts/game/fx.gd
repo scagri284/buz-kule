@@ -284,3 +284,68 @@ class Afterimages extends RefCounted:
 			g.life -= 0.1
 			if g.life <= 0:
 				g.alive = false
+
+
+## Yüksek combo kademesinde, inilen katın üstünde açılan buz patlaması.
+class FrostNova extends RefCounted:
+	const FRAMES = 48
+	const TICKS = 2  # her resim kaç oyun karesi kalır
+	var floor_ = null
+	var dx = 0.0  # patlamanın kata göre yeri; kat kayarsa onunla gider
+	var age = 0
+
+	func clear():
+		floor_ = null
+
+	func spawn(x, on_floor):
+		floor_ = on_floor
+		dx = x - on_floor.x
+		age = 0
+
+	func update():
+		if floor_ == null:
+			return
+		age += 1
+		if age >= FRAMES * TICKS or Util.g(floor_, "broken"):  # kırılan katla birlikte kaybolur
+			floor_ = null
+
+
+## Hazır karelerden oynayan tek seferlik efektler: kat kırılması, sert iniş tozu, rekor konfetisi.
+class Bursts extends RefCounted:
+	# frames: kare sayısı, ticks: her karenin kaç oyun karesi kaldığı, variants: farklı çekim sayısı
+	const KINDS = {
+		"shatter": { "frames": 24, "ticks": 2, "variants": 3 },
+		"dust": { "frames": 18, "ticks": 2, "variants": 1 },
+		"confetti": { "frames": 36, "ticks": 3, "variants": 1 },
+	}
+	const SHATTER_PIECE = 48.0
+	var items = []
+
+	func clear():
+		items.clear()
+
+	func spawn(kind, x, y, floor_ = null, variant = 0):
+		items.append({
+			"kind": kind,
+			"x": x,
+			"y": y,
+			"floor_": floor_,  # varsa efekt bu katla birlikte kayar ve onunla kaybolur
+			"dx": x - floor_.x if floor_ else 0.0,
+			"variant": variant,
+			"age": 0,
+		})
+
+	## Kırılan katı genişliğine göre yan yana parçalara böler.
+	func shatter(floor_):
+		var n = int(ceil(floor_.w / SHATTER_PIECE))
+		var step = floor_.w / float(n)
+		for i in n:
+			spawn("shatter", floor_.x + step * (i + 0.5), floor_.y, null, (i + int(floor_.n)) % KINDS.shatter.variants)
+
+	func update():
+		for i in range(items.size() - 1, -1, -1):
+			var b = items[i]
+			b.age += 1
+			var k = KINDS[b.kind]
+			if b.age >= k.frames * k.ticks or (b.floor_ and Util.g(b.floor_, "broken")):
+				items.remove_at(i)

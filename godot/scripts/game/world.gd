@@ -23,6 +23,8 @@ var popups
 var speed_lines
 var trail
 var shockwaves
+var frost_nova
+var bursts
 var afterimages
 var on
 var state
@@ -72,6 +74,8 @@ func _init(handlers = {}):
 	speed_lines = Fx.SpeedLines.new()
 	trail = Fx.TrailParticles.new()
 	shockwaves = Fx.Shockwaves.new()
+	frost_nova = Fx.FrostNova.new()
+	bursts = Fx.Bursts.new()
 	afterimages = Fx.Afterimages.new()
 	on = handlers
 	state = STATE.MENU
@@ -106,6 +110,8 @@ func reset(opts = {}):
 	speed_lines.clear()
 	trail.clear()
 	shockwaves.clear()
+	frost_nova.clear()
+	bursts.clear()
 	afterimages.clear()
 	flash = { "color": "#a8e5f0", "alpha": 0 }
 
@@ -271,6 +277,7 @@ func update():
 	var broken_floors = tower.update()
 	for bf in broken_floors:
 		particles.burst(bf.x + bf.w / 2.0, bf.y + 6, "#cdf2fa", 14)
+		bursts.shatter(bf)
 		_fire("floor_break", [bf])
 
 	var ev = {
@@ -314,6 +321,8 @@ func update():
 		_fire("dive", [])
 	if Util.g(ev, "dive_landed"):
 		shake = max(shake, 3.8)
+		if ev.landed_on:
+			bursts.spawn("dust", player.x, ev.landed_on.y, ev.landed_on)
 		particles.burst(player.x, player.y + player.h / 2.0, "#cdf2fa", 10)
 		shockwaves.spawn(player.x, player.y + player.h / 2.0, "#cdf2fa", {
 			"max_r": 38,
@@ -518,6 +527,8 @@ func handle_landing(floor_, land_power):
 		popups.add(result.name, result.color, true)
 		shake = min(14, 4 + result.level)
 		particles.burst(player.x, player.y + 14, result.color, min(16, climbed * 2))
+		if combo.floors >= Config.NOVA_COMBO_FLOORS:
+			frost_nova.spawn(player.x, floor_)
 		_fire("combo_tier", [result])
 	elif result and result.type == "break":
 		var bonus = combo.close()
@@ -539,6 +550,7 @@ func handle_landing(floor_, land_power):
 			particles.burst(player.x, player.y, "#a8e5f0", 10)
 			shockwaves.spawn(player.x, player.y, "#ffd700", { "max_r": 54, "line_w": 2.8 })
 			popups.add("GÜNÜN REKORU!" if mode == "daily" else "YENİ REKOR!", "#ffd700", true)
+			bursts.spawn("confetti", 0, 0)
 			_fire("new_record", [max_floor])
 
 		var st = Config.floor_style_for(max_floor)
@@ -591,6 +603,8 @@ func decay():
 		if death_slow_timer % 2 == 0:
 			particles.update()
 			shockwaves.update()
+			frost_nova.update()
+			bursts.update()
 		popups.update()
 		if flash.alpha > 0.005:
 			flash.alpha *= 0.92
@@ -603,6 +617,8 @@ func decay():
 	speed_lines.update()
 	trail.update()
 	shockwaves.update()
+	frost_nova.update()
+	bursts.update()
 	afterimages.update()
 	if flash.alpha > 0.005:
 		flash.alpha *= 0.88

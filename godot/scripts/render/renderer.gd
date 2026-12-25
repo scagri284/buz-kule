@@ -6,6 +6,20 @@ extends RefCounted
 ## Mantıksal çözünürlük sabit (400x700); gerçek piksel boyutu cihaza göre
 ## ölçekleniyor. Böylece fizik her ekranda birebir aynı davranıyor —
 ## bir telefonda daha kolay, tablette daha zor olmuyor.
+const NOVA_SHEET = preload("res://assets/textures/frost_nova.png")
+const NOVA_W = 160
+const NOVA_H = 88
+const NOVA_UP = 80  # resimde kat yüzeyinin üstünde kalan pay
+const NOVA_FLASH_FRAMES = 3
+
+# up: resimde efekt noktasının üstünde kalan pay, cols: sayfadaki sütun sayısı
+const BURST_SHEETS = {
+	"shatter": { "tex": preload("res://assets/textures/floor_shatter.png"), "w": 112, "h": 160, "up": 40, "cols": 12 },
+	"dust": { "tex": preload("res://assets/textures/landing_dust.png"), "w": 160, "h": 53, "up": 44, "cols": 9 },
+	"confetti": { "tex": preload("res://assets/textures/confetti.png"), "w": 336, "h": 180, "up": 156, "cols": 6 },
+}
+const CONFETTI_Y = 300  # konfetinin ekranda fırladığı yükseklik
+
 var ctx
 var textures
 
@@ -477,7 +491,7 @@ func floors(tower, theme, cam_y):
 
 		var h = 13
 		var shake_x = (randf() - 0.5) * 4 if f.kind == "cracked" and f.cracking else 0
-		var bounce_y = ((Util.either(Util.g(f, "spring_bounce"), 0)) * 4 if f.kind == "spring" else 0) + (Util.either(Util.g(f, "land_dip"), 0))
+		var bounce_y = _floor_bounce(f)
 		var fx = f.x + shake_x
 		var fy = y + bounce_y
 
@@ -535,9 +549,22 @@ func floors(tower, theme, cam_y):
 			c.fill_text(Util.s(f.n) + ". KAT · " + Util.upper(st.name), fx + 2, fy - 6)
 			c.global_alpha = 1
 
-		# Blok üstündeki toplanabilir altın ve coin çizimi + zemin gölgesi
-		if f.pickup and (not f.pickup.collected):
-			draw_pickup(c, f.pickup, cam_y, fy)
+
+static func _floor_bounce(f):
+	return ((Util.either(Util.g(f, "spring_bounce"), 0)) * 4 if f.kind == "spring" else 0) + (Util.either(Util.g(f, "land_dip"), 0))
+
+
+## Altın ve coinler. Buz patlaması örtmesin diye katlardan ayrı, ondan sonra çizilir.
+func pickups(tower, cam_y):
+	var c = ctx
+	# Blok üstündeki toplanabilir altın ve coin çizimi + zemin gölgesi
+	for f in tower.floors:
+		if f.broken or f.ground or not f.pickup or f.pickup.collected:
+			continue
+		var y = f.y - cam_y
+		if y < -40 or y > Config.H + 46:
+			continue
+		draw_pickup(c, f.pickup, cam_y, y + _floor_bounce(f))
 
 	# Havada kavisli 3'lü altın/coin yayları
 	if tower.arcs:
@@ -621,6 +648,53 @@ func shockwaves(shockwaves, cam_y):
 		c.ellipse(s.x, s.y - cam_y, s.r, s.r * s.scale_y, 0, 0, PI * 2)
 		c.stroke()
 	c.restore()
+
+## Buz patlaması. Kristaller katın kenarından taşmasın diye resim kat genişliğinde kesilir.
+## steady: parlama kapalıysa ilk beyaz kareler atlanır.
+func frost_nova(nova, cam_y, steady = false):
+	if nova.floor_ == null:
+		return
+	var i = int(nova.age / float(nova.TICKS))
+	if steady and i < NOVA_FLASH_FRAMES:
+		return
+	var f = nova.floor_
+	var y = f.y - cam_y
+	if y < -20 or y > Config.H + NOVA_UP:
+		return
+	var left = f.x + nova.dx - NOVA_W / 2.0
+	var from = max(0, f.x - left)
+	var to = min(NOVA_W, f.x + f.w - left)
+	if to <= from:
+		return
+	var src = Rect2(i % 8 * NOVA_W + from, int(i / 8.0) * NOVA_H, to - from, NOVA_H)
+	ctx.draw_sprite(NOVA_SHEET, src, left + from, y - NOVA_UP)
+
+
+## Hazır kareli efektlerden istenen türü çizer.
+func bursts(bursts, kind, cam_y):
+	var s = BURST_SHEETS[kind]
+	var k = bursts.KINDS[kind]
+	for b in bursts.items:
+		if b.kind != kind:
+			continue
+		var x = b.x
+		var y = b.y - cam_y
+		var from = 0
+		var to = s.w
+		if kind == "confetti":
+			x = Config.W / 2.0
+			y = CONFETTI_Y
+		if b.floor_:
+			# Toz katın kenarından taşmasın
+			x = b.floor_.x + b.dx
+			from = max(0, b.floor_.x - x + s.w / 2.0)
+			to = min(s.w, b.floor_.x + b.floor_.w - x + s.w / 2.0)
+		if to <= from or y - s.up > Config.H or y - s.up + s.h < 0:
+			continue
+		var i = b.variant * k.frames + int(b.age / float(k.ticks))
+		var src = Rect2(i % s.cols * s.w + from, int(i / float(s.cols)) * s.h, to - from, s.h)
+		ctx.draw_sprite(s.tex, src, x - s.w / 2.0 + from, y - s.up)
+
 
 ## Yüksek aksiyon anlarında oyuncunun arkasında kalan hayalet silüetler.
 func afterimages(afterimages, cam_y):
