@@ -973,3 +973,21 @@ test("eski buzkule.v1 kaydı taşınırken rekor, karakter ve başarımlar kaybo
     globalThis.localStorage = prevLS;
   }
 });
+
+test("satın alımları geri yükleme üretimde bedava ürün açmaz, kalıcı hakları tekil korur", async () => {
+  const res = await purchases.restorePurchases();
+  assert.equal(res.ok, false, "geliştirme modu dışında geri yükleme bedava başarı dönmemeli");
+
+  store.purchases().products.length = 0;
+  store.purchases().cosmetics.length = 0;
+  store.resetAll();
+
+  const restored = store.restoreRealMoneyPurchases([
+    SHOP_PRICES.legendary.productId,
+    SHOP_PRICES.starterPack.productId,
+  ]);
+  assert.equal(restored.restoredCount, 2);
+  assert.equal(store.hasCosmetic("buz-sovalyesi"), true);
+  assert.equal(store.hasCosmetic("altin-kasif"), true);
+  assert.equal(store.crystals(), 0, "geri yükleme bedava bonus kristal çoğaltmamalı");
+});

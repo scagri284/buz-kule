@@ -42,10 +42,10 @@ Durum: `v0.5.0` — oyun hissi iyileştirmeleri, Buz Kristali ekonomisi, blok co
 - [ ] **JDK 21 + Android Studio** — APK derlemek için şart, henüz kurulu değil
 - [ ] PNG ikon ve splash üretimi (`@capacitor/assets` ile SVG'den)
 - [ ] İmzalama anahtarı (keystore) oluşturma
-- [ ] Gizlilik politikası sayfası (mağaza zorunluluğu)
+- [x] ~~Gizlilik politikası sayfası~~ — `docs/PRIVACY.md` ve `public/privacy.html` eklendi
 - [ ] Play Console hesabı ($25 tek seferlik)
 - [ ] Mağaza görselleri: ekran görüntüleri, özellik grafiği, açıklama metni
-- [ ] `CHANGELOG.md`
+- [x] ~~`CHANGELOG.md`~~ — `v0.2.0`–`v0.5.0` sürüm geçmişi eklendi
 
 > **App Store Kural 4.2 notu:** Uygulamanın "yeniden paketlenmiş web sitesi"
 > sayılmaması için her şeyin gömülü ve çevrimdışı çalışıyor olması şart.

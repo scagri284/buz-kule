@@ -505,6 +505,23 @@ async function handleRealMoneyPurchase(productId) {
   shopNotice = grant.message;
 }
 
+async function handleRestorePurchases() {
+  if (busyModal || !canShowRealMoney(store.ageGroup())) return;
+  busyModal = true;
+  const res = await purchases.restorePurchases();
+  busyModal = false;
+  if (!res.ok) {
+    settingsNotice = res.message;
+    return;
+  }
+  const restored = store.restoreRealMoneyPurchases(res.products || []);
+  world.setCosmetics(store.equippedCosmetics());
+  settingsNotice =
+    restored.restoredCount > 0
+      ? `${restored.restoredCount} kalıcı kozmetik geri yüklendi.`
+      : res.message;
+}
+
 function doAction(action) {
   audio.sfxUi();
   if (action === "play") return startGame();
@@ -656,6 +673,10 @@ function doAction(action) {
     const id = action.slice(5);
     store.setCharacter(id);
     world.setCharacter(getCharacter(id));
+    return;
+  }
+  if (action === "restore-purchases") {
+    handleRestorePurchases();
     return;
   }
   if (action === "wipe-ask") {
@@ -822,7 +843,12 @@ function render(alpha) {
   if (screen === "age-gate") {
     regions = drawAgeGate(c, { inputYear: ageInput, error: ageError });
   } else if (screen === "settings") {
-    regions = drawSettings(c, { settings: store.settings(), confirmWipe, notice: settingsNotice });
+    regions = drawSettings(c, {
+      settings: store.settings(),
+      confirmWipe,
+      notice: settingsNotice,
+      showRestore: canShowRealMoney(store.ageGroup()),
+    });
   } else if (screen === "scores") {
     regions = drawScores(c, { scores: store.scores(), stats: st });
   } else if (screen === "characters") {

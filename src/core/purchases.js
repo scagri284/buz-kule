@@ -10,11 +10,54 @@
 
 import { isDevMode } from "./ads.js";
 
-let customAdapter = null; // birim testleri için isteğe bağlı adaptör
+let customAdapter = null;        // birim testleri için satın alma adaptörü
+let customRestoreAdapter = null; // birim testleri için geri yükleme adaptörü
 
 /** Birim testleri için özel ödeme adaptörü tanımlar (null ile temizlenir). */
 export function setPurchaseAdapter(fn) {
   customAdapter = fn;
+}
+
+/** Birim testleri için özel geri yükleme adaptörü tanımlar (null ile temizlenir). */
+export function setRestoreAdapter(fn) {
+  customRestoreAdapter = fn;
+}
+
+/**
+ * Daha önce gerçek parayla alınmış kalıcı ürünleri mağazadan geri yükler.
+ * Google Play / App Store incelemesi için zorunlu arayüz.
+ * Yayın derlemesinde gerçek mağaza SDK'sı bağlanana kadar bedava ürün açmaz.
+ * @returns {Promise<{ ok: boolean, reason: string, products: string[], message: string }>}
+ */
+export async function restorePurchases() {
+  if (customRestoreAdapter) {
+    return customRestoreAdapter();
+  }
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return {
+      ok: false,
+      reason: "offline",
+      products: [],
+      message: "İnternet bağlantısı yok. Geri yükleme yapılamadı.",
+    };
+  }
+
+  if (!isDevMode() || typeof document === "undefined") {
+    return {
+      ok: false,
+      reason: "unavailable",
+      products: [],
+      message: "Geri yükleme servisi bu sürümde henüz bağlı değil.",
+    };
+  }
+
+  return {
+    ok: true,
+    reason: "restored",
+    products: [],
+    message: "Test modu: kayıtlı satın alımlar kontrol edildi.",
+  };
 }
 
 /**

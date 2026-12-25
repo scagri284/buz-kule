@@ -556,18 +556,18 @@ function wrapText(c, text, x, y, maxW, lineH, maxLines) {
 
 /* ================= AYARLAR ================= */
 
-export function drawSettings(c, { settings, confirmWipe = false, notice = "" }) {
+export function drawSettings(c, { settings, confirmWipe = false, notice = "", showRestore = false }) {
   const regions = [];
   veil(c, 0.9);
 
   c.textAlign = "center";
   c.fillStyle = COLOR.ice;
   c.font = `22px ${DISPLAY}`;
-  c.fillText("AYARLAR", W / 2, H * 0.2);
+  c.fillText("AYARLAR", W / 2, H * 0.18);
 
   const x = 48;
   const w = W - 96;
-  let y = H * 0.28;
+  let y = H * 0.25;
 
   // Onay kutusu açıkken arka plandaki düğmeler tıklanamasın
   const targetRegions = confirmWipe ? [] : regions;
@@ -582,11 +582,36 @@ export function drawSettings(c, { settings, confirmWipe = false, notice = "" }) 
     c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
     c.font = `600 13px ${FONT}`;
-    c.fillText(notice, W / 2, H * 0.61);
+    c.fillText(notice, W / 2, H * 0.56);
   }
 
-  button(c, targetRegions, { x: W / 2 - 95, y: H * 0.66, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
-  button(c, targetRegions, { x: W / 2 - 95, y: H * 0.66 + 52, w: 190, h: 34, label: "İLERLEMEYİ SIFIRLA", action: "wipe-ask", small: true });
+  const baseY = H * 0.61;
+  button(c, targetRegions, { x: W / 2 - 105, y: baseY, w: 210, h: 42, label: "GERİ", action: "menu", accent: true });
+  let nextY = baseY + 52;
+
+  // Satın alımları geri yükle: yalnızca gerçek para görünür (13+) oyuncularda gösterilir
+  if (showRestore) {
+    button(c, targetRegions, {
+      x: W / 2 - 105,
+      y: nextY,
+      w: 210,
+      h: 34,
+      label: "SATIN ALIMLARI GERİ YÜKLE",
+      action: "restore-purchases",
+      small: true,
+    });
+    nextY += 42;
+  }
+
+  button(c, targetRegions, {
+    x: W / 2 - 105,
+    y: nextY,
+    w: 210,
+    h: 34,
+    label: "İLERLEMEYİ SIFIRLA",
+    action: "wipe-ask",
+    small: true,
+  });
 
   // Sıfırlama onay penceresi
   if (confirmWipe) {

@@ -537,6 +537,30 @@ export function grantRealMoneyProduct(productId) {
   return { ok: false, reason: "unknown", message: "Bilinmeyen ürün." };
 }
 
+/**
+ * Mağazadan geri yüklenen kalıcı ürünlerin kozmetik haklarını envantere işler.
+ * Bonus kristalleri ikinci kez vermez (idempotent).
+ */
+export function restoreRealMoneyPurchases(productIds = []) {
+  const all = new Set([...cache.purchases.products, ...productIds]);
+  const restoredCosmetics = [];
+
+  if (all.has(SHOP_PRICES.legendary.productId)) {
+    recordRealMoneyPurchase(SHOP_PRICES.legendary.productId, ["buz-sovalyesi"]);
+    restoredCosmetics.push("buz-sovalyesi");
+  }
+  if (all.has(SHOP_PRICES.starterPack.productId)) {
+    recordRealMoneyPurchase(SHOP_PRICES.starterPack.productId, ["altin-kasif"]);
+    restoredCosmetics.push("altin-kasif");
+  }
+
+  save();
+  return {
+    restoredCount: restoredCosmetics.length,
+    cosmetics: restoredCosmetics,
+  };
+}
+
 export function setCharacter(id) {
   cache.character = id;
   save();
