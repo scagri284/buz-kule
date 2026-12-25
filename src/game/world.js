@@ -1,7 +1,7 @@
 import {
   H, GROUND_Y, MAX_SPEED,
   SCROLL_START_FLOOR, SCROLL_BASE, SCROLL_PER_STAGE, SCROLL_MAX, STAGE_SIZE,
-  COMBO_TIERS, themeFor, floorStyleFor,
+  STORM_PUSH_FRAMES, COMBO_TIERS, themeFor, floorStyleFor,
 } from "./config.js";
 import { Player } from "./player.js";
 import { Tower, seedFromDate } from "./tower.js";
@@ -99,6 +99,7 @@ export class World {
     this.goldsCollected = 0;
     this.continued = false;        // bu oyunda devam hakkı kullanıldı mı (en fazla 1)
     this.continueFreezeFrames = 0; // devam sonrası ekran kaymama süresi (kare)
+    this.stormPushTimer = 0;       // Sıcak Fener fırtınayı geri itme süresi (kare)
     this.recordFloor = Math.max(0, Math.floor(Number(opts.recordFloor) || 0));
     this.recordBroken = false;     // canlı rekor çizgisi geçildi mi
     this.openingQuote = {
@@ -244,11 +245,19 @@ export class World {
       dived: false,
       diveLanded: false,
       dropBoosted: false,
+      dashed: false,
       springHit: null,
     };
     this.player.update(this.input, this.tower, ev);
 
     // --- olayları ses/titreşim katmanına ilet ---
+    if (ev.dashed) {
+      this.shake = Math.max(this.shake, 3.2);
+      this.particles.burst(this.player.x, this.player.y, "#7ef2ff", 12);
+      this.shockwaves.spawn(this.player.x, this.player.y, "#7ef2ff", { maxR: 30, lineW: 2.2 });
+      this.afterimages.spawn(this.player, "#7ef2ff");
+      this.on.dash?.();
+    }
     if (ev.jumped !== null) {
       const pColor = ev.dropBoosted ? "#ffd98a" : this.theme.ice[1];
       this.particles.burst(this.player.x, this.player.y + this.player.h / 2, pColor, 4 + Math.round(ev.jumped * 8));
@@ -320,19 +329,38 @@ export class World {
     if (hit) {
       const reward = pickupCrystals(hit.type);
       this.pickupCrystals += reward;
+      // Havadayken coin veya altın toplamak Buz Atılımı hakkını anında yeniler!
+      const refreshed = !this.player.onGround && this.player.refreshDash();
       const isGold = hit.type === "gold";
       if (isGold) {
         this.goldsCollected++;
         this.particles.burst(hit.x, hit.y, "#ffd700", 11);
         this.shockwaves.spawn(hit.x, hit.y, "#ffd700", { maxR: 26, lineW: 2 });
-        this.popups.add("+" + reward + " ALTIN", "#ffd700", false);
+        this.popups.add(refreshed ? `+${reward} ALTIN · ATILIM!` : "+" + reward + " ALTIN", "#ffd700", false);
       } else {
         this.coinsCollected++;
         this.particles.burst(hit.x, hit.y, "#a8e5f0", 7);
         this.shockwaves.spawn(hit.x, hit.y, "#a8e5f0", { maxR: 20, lineW: 1.6 });
-        this.popups.add("+" + reward + " COİN", "#a8e5f0", false);
+        this.popups.add(refreshed ? `+${reward} · ATILIM!` : "+" + reward + " COİN", "#a8e5f0", false);
       }
       this.on.pickup?.(hit.type, reward);
+    }
+
+    // --- Sıcak Fenerler: dokununca çığı 2.5 saniye geri iter ve atılımı yeniler ---
+    const lantern = this.tower.collectLantern(
+      this.player.x,
+      this.player.y,
+      this.player.w / 2,
+      this.player.h / 2
+    );
+    if (lantern) {
+      this.stormPushTimer = STORM_PUSH_FRAMES;
+      this.player.refreshDash();
+      this.flash = { color: "#ff9f1c", alpha: 0.16 };
+      this.particles.burst(lantern.x, lantern.y, "#ffb347", 16);
+      this.shockwaves.spawn(lantern.x, lantern.y, "#ffb347", { maxR: 46, lineW: 2.6 });
+      this.popups.add("FIRTINA İTİLDİ!", "#ffb347", false);
+      this.on.lantern?.();
     }
 
     // --- combo süresi ---
@@ -349,6 +377,10 @@ export class World {
       // Devam sonrası 2 saniye boyunca ekran otomatik kaymaz
       this.continueFreezeFrames--;
       this.scrollSpeed = 0;
+    } else if (this.stormPushTimer > 0) {
+      // Sıcak Fener çığı geri itti: 2.5 saniye boyunca fırtına yükselmez
+      this.stormPushTimer--;
+      this.scrollSpeed *= 0.85;
     } else {
       // 10. kattan sonra sert basamak yerine yumuşak ve sürekli artan kayma hızı
       const floorsPast = Math.max(0, this.maxFloor - SCROLL_START_FLOOR);
@@ -371,18 +403,21 @@ export class World {
       );
     }
 
-    // --- hareket hayalet izi (Buz Dalışı, Yaylı fırlatma veya Duvar Zinciri) ---
+    // --- hareket hayalet izi (Buz Dalışı, Buz Atılımı, Yaylı fırlatma veya Duvar Zinciri) ---
     const highAction =
       this.player.diving ||
+      (this.player.dashGlow || 0) > 0 ||
       this.player.vy < -15 ||
       ((this.player.wallChain || 0) >= 2 && (this.player.wallChainTimer || 0) > 0);
     if (highAction && this.frames % 3 === 0) {
       const ghostCol =
         (this.player.wallChain || 0) >= 2
           ? "#ffd98a"
-          : this.player.diving
-            ? "#cdf2fa"
-            : this.theme.ice[1];
+          : (this.player.dashGlow || 0) > 0
+            ? "#7ef2ff"
+            : this.player.diving
+              ? "#cdf2fa"
+              : this.theme.ice[1];
       this.afterimages.spawn(this.player, ghostCol);
     }
 

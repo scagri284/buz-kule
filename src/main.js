@@ -25,6 +25,7 @@ store.load();
 const canvas = document.getElementById("game");
 const renderer = new Renderer(canvas);
 const pad = document.getElementById("pad");
+const jumpBtn = document.getElementById("btn-jump");
 const pauseBtn = document.getElementById("btn-pause");
 
 if (isTouch) document.body.classList.add("touch");
@@ -172,6 +173,14 @@ const world = new World({
   dive() {
     audio.sfxDive();
     platform.haptic.land();
+  },
+  dash() {
+    audio.sfxDash();
+    platform.haptic.jump();
+  },
+  lantern() {
+    audio.sfxLantern();
+    platform.haptic.combo(2);
   },
   themeChange() {
     audio.sfxRecord();
@@ -855,12 +864,14 @@ function render(alpha) {
 
   renderer.backdrop(world.theme, world.camY, world.intensity);
   renderer.walls(world.theme, world.camY);
-  // Canlı rekor çizgisi ve kozmetik izi katlardan önce çizilir (platformları kapatmaz)
+  // Dikey rüzgâr sütunu, rekor çizgisi ve kozmetik izi katlardan önce çizilir (platformları kapatmaz)
+  renderer.updrafts(world.tower, world.camY);
   if (screen === "game") {
     renderer.recordLine(world.recordFloor, world.recordBroken, world.camY, world.mode);
   }
   renderer.trail(world.trail, world.cosmetics.trail, world.camY, alpha);
   renderer.floors(world.tower, world.theme, world.camY);
+  renderer.lanterns(world.tower, world.camY);
   renderer.shockwaves(world.shockwaves, world.camY);
   renderer.speedLines(world.speedLines, world.camY);
   renderer.afterimages(world.afterimages, world.camY);
@@ -872,7 +883,7 @@ function render(alpha) {
       openingQuote: screen === "game" && world.state === STATE.PLAY ? world.openingQuote : null,
     });
   }
-  renderer.dangerBand();
+  renderer.dangerBand(world.scrollSpeed, world.stormPushTimer);
   renderer.screenFlash(world.flash);
   renderer.popups(world.popups);
 
@@ -959,6 +970,12 @@ function render(alpha) {
   renderer.end();
   const inPlay = screen === "game" && world.state === STATE.PLAY;
   pad.style.visibility = inPlay ? "visible" : "hidden";
+  // Mobilde havadayken ZIPLA düğmesi Buz Atılımı hazır olduğunu buz mavisiyle gösterir
+  if (jumpBtn) {
+    const dashGlow = inPlay && !world.player.onGround && world.player.dashReady;
+    jumpBtn.classList.toggle("dash", dashGlow);
+    jumpBtn.textContent = dashGlow ? "ATIL" : "ZIPLA";
+  }
   // Duraklat düğmesi yalnızca oyun aktifken veya duraklatılmışken görünür
   if (pauseBtn) {
     const showPause = screen === "game" && (world.state === STATE.PLAY || world.state === STATE.PAUSED);

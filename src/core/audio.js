@@ -194,6 +194,19 @@ export function sfxDive() {
   noise({ dur: 0.07, vol: 0.09, cutoff: 2200 });
 }
 
+/** Havada Buz Atılımı (Ice Dash) sesi. */
+export function sfxDash() {
+  tone({ freq: 380, freq2: 960, type: "sine", dur: 0.12, vol: 0.18 });
+  noise({ dur: 0.08, vol: 0.12, cutoff: 4200 });
+}
+
+/** Sıcak Fener fırtınayı geri ittiğinde çalan sıcak tını. */
+export function sfxLantern() {
+  tone({ freq: 523, type: "triangle", dur: 0.12, vol: 0.15 });
+  tone({ freq: 659, type: "triangle", dur: 0.14, vol: 0.15, delay: 0.06 });
+  tone({ freq: 784, type: "sine", dur: 0.18, vol: 0.14, delay: 0.12 });
+}
+
 /* ---------- müzik ---------- */
 
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7];

@@ -54,22 +54,21 @@
   #dirs{display:flex;gap:12px;pointer-events:none}
   .btn{
     pointer-events:auto;
-    width:74px;height:74px;
+    width:78px;height:78px;
     display:grid;place-items:center;
     border-radius:50%;
-    border:2px solid rgba(168,229,240,.30);
-    background:rgba(18,38,58,.55);
+    border:2px solid rgba(168,229,240,.32);
+    background:rgba(18,38,58,.58);
     backdrop-filter:blur(6px);
     color:var(--ice);
     font-family:"Bungee",Impact,sans-serif;
-    font-size:22px;line-height:1;
-    transition:transform .06s ease,background .06s ease;
+    font-size:23px;line-height:1;
+    transition:transform .06s ease,background .06s ease,border-color .12s ease;
   }
   .btn.on{background:rgba(95,200,222,.34);transform:scale(.93)}
-  #btn-jump{width:86px;height:86px;font-size:15px;border-color:rgba(255,179,71,.45);color:var(--gold)}
+  #btn-jump{width:92px;height:92px;font-size:15px;border-color:rgba(255,179,71,.48);color:var(--gold)}
   #btn-jump.on{background:rgba(255,179,71,.30)}
-  #actions{display:flex;gap:10px;align-items:flex-end;pointer-events:none}
-  #btn-down{width:54px;height:54px;font-size:18px;border-color:rgba(168,229,240,.40);color:var(--ice)}
+  #btn-jump.dash{border-color:rgba(126,242,255,.82);color:#7ef2ff;box-shadow:0 0 18px rgba(126,242,255,.25)}
 
   #btn-pause{
     position:absolute;
@@ -105,10 +104,7 @@
         <div class="btn" id="btn-left" role="button" tabindex="0" aria-label="Sola koş">◀</div>
         <div class="btn" id="btn-right" role="button" tabindex="0" aria-label="Sağa koş">▶</div>
       </div>
-      <div id="actions">
-        <div class="btn" id="btn-down" role="button" tabindex="0" aria-label="Hızlı iniş">▼</div>
-        <div class="btn" id="btn-jump" role="button" tabindex="0" aria-label="Zıpla">ZIPLA</div>
-      </div>
+      <div class="btn" id="btn-jump" role="button" tabindex="0" aria-label="Zıpla veya havada atılım">ZIPLA</div>
     </div>
     <noscript><div id="noscript">Bu oyun için JavaScript gerekiyor.</div></noscript>
   </div>

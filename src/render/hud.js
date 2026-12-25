@@ -71,6 +71,17 @@ export function drawHUD(ctx, world, best, hint = null) {
     c.fillText("MAKSİMUM", bx, by + 18);
   }
 
+  // Havada Buz Atılımı (Ice Dash) hazır göstergesi — hız çubuğunun hemen altında
+  const dashOn = world.player.dashReady;
+  const dy = by + (pw > 0.92 ? 26 : 16);
+  c.fillStyle = dashOn ? "#7ef2ff" : "rgba(111,139,160,0.35)";
+  c.beginPath();
+  c.arc(bx + 4, dy, 3.5, 0, Math.PI * 2);
+  c.fill();
+  c.textAlign = "left";
+  c.font = `700 10px ${FONT}`;
+  c.fillText(dashOn ? "ATILIM HAZIR" : "ATILIM", bx + 12, dy + 3.5);
+
   // --- tema adı: üst ortadaki duraklat düğmesinin altında rahat boşlukla kalır ---
   c.textAlign = "center";
   c.fillStyle = world.mode === "daily" ? COLOR.goldHot : "rgba(168,229,240,.65)";
@@ -99,12 +110,18 @@ export function drawHUD(ctx, world, best, hint = null) {
     c.fill();
   }
 
-  // Devam edince 2 saniyelik ekran duraklatma bilgisi
+  // Devam edince 2 saniyelik ekran duraklatma veya Sıcak Fener fırtına itme bilgisi
   if ((world.continueFreezeFrames || 0) > 0) {
     const sec = Math.ceil(world.continueFreezeFrames / 60);
     c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
     c.font = `700 13px ${FONT}`;
     c.fillText(`GÜVENLİ BAŞLANGIÇ · ${sec} SN`, W / 2, 128);
+  } else if ((world.stormPushTimer || 0) > 0) {
+    const sec = Math.ceil(world.stormPushTimer / 60);
+    c.textAlign = "center";
+    c.fillStyle = "#ffb347";
+    c.font = `700 12px ${FONT}`;
+    c.fillText(`FENER SICAKLIĞI · ${sec} SN`, W / 2, 128);
   }
 }

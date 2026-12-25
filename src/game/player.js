@@ -3,6 +3,7 @@ import {
   MAX_SPEED, FRIC_GND, FRIC_AIR,
   JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, COYOTE_FRAMES,
   DROP_SPEED, DROP_BOOST_WINDOW, DROP_JUMP_BONUS, SPECIAL_FLOORS,
+  DASH_MIN_AIR_FRAMES, DASH_VX, DASH_VY, UPDRAFT_LIFT, UPDRAFT_MAX_VY,
   WALL_KEEP, WALL_CHAIN_WINDOW, WALL_OVERDRIVE_KEEP, MAX_FALL,
 } from "./config.js";
 
@@ -75,6 +76,18 @@ export class Player {
     this.groundFloor = null; // üzerinde durulan kat (kayar kat taşıması için)
     this.spinAngle = 0;      // yüksek zıplama / yaylı fırlatmada 360° takla açısı (radyan)
     this.spinSpeed = 0;      // takla dönüş hızı
+    this.airFrames = 0;      // havada geçirilen kare sayısı
+    this.dashReady = true;   // havada ZIPLA ile tek kullanımlık Buz Atılımı hazır mı
+    this.dashGlow = 0;       // atılım sonrası kısa parlama sayacı
+    this.inWind = false;     // şu an dikey rüzgâr sütunu içinde mi
+  }
+
+  /** Havada coin, altın veya fener toplanınca Buz Atılımı hakkını yeniler. */
+  refreshDash() {
+    if (this.dashReady) return false;
+    this.dashReady = true;
+    this.dashGlow = 14;
+    return true;
   }
 
   /** 0..1 — yerde ulaşılabilir azami hıza oranla. Gösterge ve efekt şiddeti. */
@@ -126,6 +139,7 @@ export class Player {
       this.onGround = false;
       this.groundFloor = null;
       this.diving = false;
+      this.airFrames = 0;
       this.coyote = 0;     // zıplama yapılınca kenar hakkı hemen biter (çift zıplama yok)
       this.jumpFrom = this.lastFloor;
       this.squash = 0.72;
@@ -144,6 +158,28 @@ export class Player {
         events.dropBoosted = true;
       }
       events.jumped = power;
+    } else if (
+      // Havada aynı ZIPLA tuşuna ikinci basış = Buz Atılımı (ekstra tuş yok!)
+      // Yere çok yakın düşerken zıplama toleransını bozmamak için zemin mesafesi kontrol edilir.
+      input.jumpEdge &&
+      !this.onGround &&
+      this.coyote === 0 &&
+      this.dashReady &&
+      this.airFrames >= DASH_MIN_AIR_FRAMES &&
+      !(this.vy > 0 && tower.distanceBelow(this.x, this.y + this.h / 2, this.w / 2) < 42)
+    ) {
+      const dashDir = dir !== 0 ? dir : this.face;
+      this.face = dashDir;
+      this.vx = dashDir * Math.min(this.maxSpeed, Math.max(Math.abs(this.vx) * 1.15, DASH_VX));
+      this.vy = -DASH_VY * this.mods.jump;
+      this.diving = false;
+      this.dashReady = false;
+      this.dashGlow = 18;
+      this.jumpBuffer = 0;
+      this.squash = 0.66;
+      this.spinAngle = 0.01;
+      this.spinSpeed = (Math.PI * 2) / 18;
+      events.dashed = true;
     }
 
     // --- Buz Dalışı: havada aşağı basınca dikey hızla nokta inişi yap ---
@@ -155,6 +191,17 @@ export class Player {
       this.vx *= 0.45; // savrulmayı kesip alttaki kata nişan al
       this.squash = 0.68;
       events.dived = true;
+    }
+
+    // --- Dikey Rüzgâr Sütunu: içine girince yumuşakça yukarı süzül (0 ek tuş) ---
+    this.inWind = false;
+    if (!this.diving && tower.inUpdraft(this.x, this.y)) {
+      this.inWind = true;
+      this.vy = Math.max(UPDRAFT_MAX_VY, this.vy - UPDRAFT_LIFT);
+      if (this.onGround && this.vy < -1.2) {
+        this.onGround = false;
+        this.groundFloor = null;
+      }
     }
 
     // --- dikey ---
@@ -234,6 +281,8 @@ export class Player {
           this.groundFloor = null;
           this.coyote = 0;
           this.jumpBuffer = 0;
+          this.dashReady = true;
+          this.airFrames = 0;
           this.jumpFrom = f.n;
           this.squash = 0.64;
           this.spinAngle = 0.01;
@@ -245,6 +294,8 @@ export class Player {
           this.onGround = true;
           this.groundFloor = f;
           this.coyote = COYOTE_FRAMES;
+          this.dashReady = true;
+          this.airFrames = 0;
           this.spinAngle = 0;
           this.spinSpeed = 0;
           this.squash = wasDiving ? 1.48 : 1.35;
@@ -271,6 +322,13 @@ export class Player {
         this.coyote--;
       }
     }
+
+    if (!this.onGround) {
+      this.airFrames++;
+    } else {
+      this.airFrames = 0;
+    }
+    if (this.dashGlow > 0) this.dashGlow--;
 
     // Havada kalınan her karede zıplama toleransını bir azalt
     if (!input.jumpEdge && !this.onGround && this.jumpBuffer > 0) {

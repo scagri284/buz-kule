@@ -100,7 +100,32 @@ export function initTouch(onUnlock) {
   bind(document.getElementById("btn-left"), "left");
   bind(document.getElementById("btn-right"), "right");
   bind(document.getElementById("btn-jump"), "jump");
-  bind(document.getElementById("btn-down"), "down");
+
+  // Mobil akıllı hareket: ekranda veya ZIPLA üstünde hızlı aşağı kaydırma = Buz Dalışı (0 ek tuş!)
+  let swipeStartY = 0;
+  let swipeStartT = 0;
+  const onStart = (e) => {
+    const t = e.touches?.[0];
+    if (!t) return;
+    swipeStartY = t.clientY;
+    swipeStartT = performance.now();
+  };
+  const onMove = (e) => {
+    if (!swipeStartT) return;
+    const t = e.touches?.[0];
+    if (!t) return;
+    if (t.clientY - swipeStartY >= 36 && performance.now() - swipeStartT < 280) {
+      input.downEdge = true;
+      swipeStartT = 0;
+    }
+  };
+  const onEnd = () => {
+    swipeStartT = 0;
+  };
+  const cabinet = document.getElementById("cabinet");
+  cabinet?.addEventListener("touchstart", onStart, { passive: true });
+  cabinet?.addEventListener("touchmove", onMove, { passive: true });
+  cabinet?.addEventListener("touchend", onEnd, { passive: true });
 }
 
 /**

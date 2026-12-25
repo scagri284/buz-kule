@@ -154,6 +154,25 @@ function makeAerialArc(n, rng) {
   return { n, y: baseY, items };
 }
 
+/** Kulede fırtınayı geri iten Sıcak Fener üretir (14. kattan sonra her 12 katta bir). */
+function makeLantern(n, rng) {
+  if (n < 14 || (n - 14) % 12 !== 0) return null;
+  const x = WALL + 52 + rng() * (W - WALL * 2 - 104);
+  const y = floorY(n) - 34;
+  return { n, x, y, r: 12, collected: false, phase: rng() * Math.PI * 2 };
+}
+
+/** Kulenin kenarında yukarı süzülme sağlayan Dikey Rüzgâr Sütunu üretir (22. kattan sonra). */
+function makeUpdraft(n, rng) {
+  if (n < 22 || (n - 22) % 16 !== 0) return null;
+  const w = 66;
+  const h = GAP * 3.4;
+  const onLeft = rng() < 0.5;
+  const x = onLeft ? WALL + 10 : W - WALL - 10 - w;
+  const bottomY = floorY(n);
+  return { n, x, y: bottomY - h, w, h, bottomY, phase: rng() * Math.PI * 2 };
+}
+
 export class Tower {
   constructor() {
     this.rng = Math.random;
@@ -165,17 +184,23 @@ export class Tower {
     this.seed = seed;
     this.rng = seed !== null ? mulberry32(seed) : Math.random;
     this.arcs = [];
+    this.lanterns = [];
+    this.updrafts = [];
     this.floors = [
       {
         n: 0, x: 0, prevX: 0, w: W, y: GROUND_Y,
         ground: true, kind: "normal", mvx: 0,
-        cracking: false, crackTimer: 0, broken: false, springBounce: 0, pickup: null,
+        cracking: false, crackTimer: 0, broken: false, springBounce: 0, landDip: 0, pickup: null,
       },
     ];
     for (let i = 1; i <= 24; i++) {
       this.floors.push(makeFloor(i, this.floors[this.floors.length - 1], this.rng));
       const arc = makeAerialArc(i, this.rng);
       if (arc) this.arcs.push(arc);
+      const lan = makeLantern(i, this.rng);
+      if (lan) this.lanterns.push(lan);
+      const up = makeUpdraft(i, this.rng);
+      if (up) this.updrafts.push(up);
     }
   }
 
@@ -188,6 +213,10 @@ export class Tower {
       this.floors.push(makeFloor(nextN, top, this.rng));
       const arc = makeAerialArc(nextN, this.rng);
       if (arc) this.arcs.push(arc);
+      const lan = makeLantern(nextN, this.rng);
+      if (lan) this.lanterns.push(lan);
+      const up = makeUpdraft(nextN, this.rng);
+      if (up) this.updrafts.push(up);
       top = this.floors[this.floors.length - 1];
       guard++;
     }
@@ -196,6 +225,12 @@ export class Tower {
     }
     while (this.arcs.length > 0 && this.arcs[0].y > camY + H + 240) {
       this.arcs.shift();
+    }
+    while (this.lanterns.length > 0 && this.lanterns[0].y > camY + H + 240) {
+      this.lanterns.shift();
+    }
+    while (this.updrafts.length > 0 && this.updrafts[0].y > camY + H + 240) {
+      this.updrafts.shift();
     }
   }
 
@@ -300,6 +335,46 @@ export class Tower {
       this.floors.sort((a, b) => a.n - b.n);
     }
     return floor;
+  }
+
+  /**
+   * Oyuncunun tam altındaki en yakın kata olan dikey mesafeyi döndürür.
+   * İnmek üzereyken zıplama toleransını Buz Atılımı'ndan ayırmak için kullanılır.
+   */
+  distanceBelow(px, feetY, halfW) {
+    let best = Infinity;
+    for (const f of this.floors) {
+      if (f.broken) continue;
+      if (px + halfW + 3 > f.x && px - halfW - 3 < f.x + f.w) {
+        const d = f.y - feetY;
+        if (d >= -2 && d < best) best = d;
+      }
+    }
+    return best;
+  }
+
+  /** Oyuncunun değdiği Sıcak Fener'i yalnızca bir kez toplar. */
+  collectLantern(px, py, halfW, halfH) {
+    for (const l of this.lanterns) {
+      if (l.collected) continue;
+      const dx = Math.abs(px - l.x);
+      const dy = Math.abs(py - l.y);
+      if (dx <= halfW + l.r + 5 && dy <= halfH + l.r + 5) {
+        l.collected = true;
+        return l;
+      }
+    }
+    return null;
+  }
+
+  /** Oyuncu şu an bir Dikey Rüzgâr Sütunu içinde mi? */
+  inUpdraft(px, py) {
+    for (const u of this.updrafts) {
+      if (px >= u.x && px <= u.x + u.w && py >= u.y && py <= u.bottomY) {
+        return u;
+      }
+    }
+    return null;
   }
 
   /**

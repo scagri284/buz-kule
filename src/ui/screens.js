@@ -180,8 +180,8 @@ export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, 
   c.fillText("O KADAR YÜKSEĞE ZIPLARSIN", W / 2, 180);
 
   const lines = isTouch
-    ? ["◀ ▶ koş   ZIPLA   ▼ hızlı iniş", "duvara çarp → hızını koruyarak sek", "yaylı, çatlak ve kayar katlara dikkat!"]
-    : ["← →  veya  A D   koş    ↓ / S  hızlı iniş", "BOŞLUK  zıpla    ESC  duraklat", "duvara çarp → hızını koruyarak sek", "yaylı, çatlak ve kayar katlarla combo kur"];
+    ? ["◀ ▶ koş   ZIPLA (havada: atılım)", "aşağı kaydır → dalış   ·   fenerler çığı iter", "havada altın al → atılımın yenilenir!"]
+    : ["← →  veya  A D   koş    ↓ / S  hızlı iniş", "BOŞLUK  zıpla (havada tekrar bas → atılım)", "havada altın al → atılım yenilenir", "fenerler çığı iter · rüzgâr sütunu yükseltir"];
 
   c.fillStyle = COLOR.dim;
   c.font = `600 13px ${FONT}`;

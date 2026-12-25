@@ -1307,3 +1307,65 @@ test("her 15 katta bir platform tabanı değişir ve ilk taban buz değildir (Ka
   assert.equal(floorStyleFor(90).id, "marble");
   assert.equal(floorStyleFor(105).id, "stone", "105. katta döngü temizce başa dönmeli");
 });
+
+/* ---------- Mobil odaklı özgün mekanikler: Buz Atılımı, Fener, Rüzgâr Sütunu ---------- */
+
+test("havada ZIPLA ile Buz Atılımı yapılır ve havada altın alınca yenilenir", () => {
+  const world = new World({});
+  world.input = { ...noInput };
+  world.start(false);
+
+  // Zıpla ve en az 6 kare havada yüksel (boşlukta)
+  world.input.jumpEdge = true;
+  world.input.right = true;
+  world.update();
+  world.input.jumpEdge = false;
+  for (let i = 0; i < 8; i++) world.update();
+
+  assert.equal(world.player.onGround, false);
+  assert.equal(world.player.dashReady, true);
+
+  // Havada tekrar ZIPLA → Buz Atılımı tetiklenir ve hak harcanır
+  world.input.jumpEdge = true;
+  world.update();
+  world.input.jumpEdge = false;
+  assert.equal(world.player.dashReady, false, "atılım tek kullanımlık olmalı");
+  assert.ok(world.player.vy < -5, `atılım yukarı itmeli: ${world.player.vy}`);
+
+  // Havada bir altına dokun → atılım hakkı anında yenilenir
+  const f = world.tower.floors[2];
+  f.pickup = { type: "gold", x: world.player.x, y: world.player.y, r: 10, collected: false, phase: 0 };
+  world.update();
+  assert.equal(world.player.dashReady, true, "havada altın toplamak atılımı yenilemeli");
+});
+
+test("Sıcak Fener çığı durdurur ve Dikey Rüzgâr Sütunu oyuncuyu yukarı taşır", () => {
+  const world = new World({});
+  world.input = { ...noInput };
+  world.start(false);
+
+  // 1) Sıcak Fener testi
+  world.maxFloor = 20;
+  world.scrollSpeed = 0.8;
+  world.tower.lanterns.push({ n: 14, x: world.player.x, y: world.player.y, r: 12, collected: false, phase: 0 });
+  world.update();
+  assert.ok(world.stormPushTimer > 100, "fener çığı durdurmalı");
+  const camBefore = world.camY;
+  world.update();
+  assert.equal(world.camY, camBefore, "fener süresince ekran yukarı kaymamalı");
+
+  // 2) Dikey Rüzgâr Sütunu testi
+  world.player.onGround = false;
+  world.player.vy = 2;
+  world.tower.updrafts.push({
+    n: 22,
+    x: world.player.x - 30,
+    y: world.player.y - 100,
+    w: 66,
+    h: 180,
+    bottomY: world.player.y + 80,
+    phase: 0,
+  });
+  for (let i = 0; i < 8; i++) world.update();
+  assert.ok(world.player.vy < 0, `rüzgâr sütunu oyuncuyu yukarı kaldırmalı: ${world.player.vy}`);
+});

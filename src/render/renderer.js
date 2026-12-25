@@ -706,13 +706,157 @@ export class Renderer {
     }
   }
 
-  dangerBand() {
+  /** Dikey Rüzgâr Sütunları — katlardan önce çizilir ki platformları kapatmasın. */
+  updrafts(tower, camY) {
+    if (!tower?.updrafts?.length) return;
     const c = this.ctx;
-    const g = c.createLinearGradient(0, H - 70, 0, H);
-    g.addColorStop(0, "rgba(255,90,95,0)");
-    g.addColorStop(1, "rgba(255,90,95,.30)");
+    const now = performance.now() / 1000;
+
+    c.save();
+    for (const u of tower.updrafts) {
+      const y = u.y - camY;
+      if (y + u.h < -30 || y > H + 30) continue;
+
+      // Yumuşak turkuaz dikey hava sütunu
+      const g = c.createLinearGradient(0, y + u.h, 0, y);
+      g.addColorStop(0, "rgba(126,242,255,0.02)");
+      g.addColorStop(0.5, "rgba(126,242,255,0.11)");
+      g.addColorStop(1, "rgba(126,242,255,0.01)");
+      c.fillStyle = g;
+      c.fillRect(u.x, y, u.w, u.h);
+
+      // Sütun içinde yukarı akan rüzgâr çizgileri
+      c.strokeStyle = "rgba(190,250,255,0.42)";
+      c.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) {
+        const lx = u.x + 12 + i * 14;
+        const cycle = ((now * 95 + i * 48 + u.phase * 20) % u.h);
+        const ly = y + u.h - cycle;
+        const seg = Math.min(26, ly - y);
+        if (seg > 4) {
+          c.beginPath();
+          c.moveTo(lx + Math.sin(now * 4 + i) * 2.5, ly);
+          c.lineTo(lx - Math.sin(now * 4 + i) * 2.5, ly - seg);
+          c.stroke();
+        }
+      }
+    }
+    c.restore();
+  }
+
+  /** Kule içinde fırtınayı geri iten sıcak turuncu Ateş Fenerleri. */
+  lanterns(tower, camY) {
+    if (!tower?.lanterns?.length) return;
+    const c = this.ctx;
+    const now = performance.now() / 240;
+
+    c.save();
+    for (const l of tower.lanterns) {
+      if (l.collected) continue;
+      const bob = Math.sin(now + l.phase) * 2.5;
+      const x = l.x;
+      const y = l.y - camY + bob;
+      if (y < -40 || y > H + 40) continue;
+
+      const pulse = 0.85 + Math.sin(now * 1.9 + l.phase) * 0.15;
+
+      // Geniş sıcak ışık halesi (buz kulede uzaktan hemen seçilir)
+      const glow = c.createRadialGradient(x, y, 2, x, y, 30 * pulse);
+      glow.addColorStop(0, "rgba(255,195,85,0.46)");
+      glow.addColorStop(0.55, "rgba(255,120,40,0.16)");
+      glow.addColorStop(1, "rgba(255,100,30,0)");
+      c.fillStyle = glow;
+      c.beginPath();
+      c.arc(x, y, 30 * pulse, 0, Math.PI * 2);
+      c.fill();
+
+      // Fener metal askı ve şapkası
+      c.strokeStyle = "#2b3947";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(x, y - 12, 3.5, Math.PI, 0);
+      c.stroke();
+      c.fillStyle = "#1d2a38";
+      roundRect(c, x - 8, y - 10, 16, 4, 2);
+      c.fill();
+      roundRect(c, x - 7, y + 7, 14, 3.5, 2);
+      c.fill();
+
+      // Fener camı ve parlayan alev çekirdeği
+      c.fillStyle = "#ff9f1c";
+      roundRect(c, x - 6.5, y - 6, 13, 13, 3);
+      c.fill();
+      c.fillStyle = "#fff3b0";
+      c.beginPath();
+      c.ellipse(x, y + 0.5, 3.4 * pulse, 4.8 * pulse, 0, 0, Math.PI * 2);
+      c.fill();
+
+      // Dış çerçeve çubukları
+      c.strokeStyle = "#1d2a38";
+      c.lineWidth = 1.4;
+      roundRect(c, x - 6.5, y - 6, 13, 13, 3);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /**
+   * Alttan yükselen görsel Buz Fırtınası / Çığ dalgası.
+   * Sıcak Fener toplandığında çığ aşağı çekilir ve kenar sıcak kehribar parlar.
+   */
+  dangerBand(scrollSpeed = 0, stormPushTimer = 0) {
+    const c = this.ctx;
+    const now = performance.now() / 1000;
+    const active = scrollSpeed > 0.05;
+    const pushed = stormPushTimer > 0;
+
+    // Fırtına yüksekliği: sakin/itilmişken alçak, aktifken yükselen köpüklü çığ
+    const waveH = pushed ? 24 : active ? Math.min(62, 36 + scrollSpeed * 14) : 22;
+    const topY = H - waveH;
+
+    c.save();
+    // Arka sis katmanı
+    const g = c.createLinearGradient(0, topY - 26, 0, H);
+    if (pushed) {
+      g.addColorStop(0, "rgba(255,179,71,0)");
+      g.addColorStop(1, "rgba(255,159,28,0.22)");
+    } else if (active) {
+      g.addColorStop(0, "rgba(126,220,255,0)");
+      g.addColorStop(0.55, "rgba(168,229,240,0.22)");
+      g.addColorStop(1, "rgba(235,248,255,0.58)");
+    } else {
+      g.addColorStop(0, "rgba(168,229,240,0)");
+      g.addColorStop(1, "rgba(168,229,240,0.14)");
+    }
     c.fillStyle = g;
-    c.fillRect(0, H - 70, W, 70);
+    c.fillRect(0, topY - 26, W, waveH + 26);
+
+    // Yuvarlanan çığ/kar bulut tepeleri (yalnızca fırtına aktifken belirgin)
+    if (active && !pushed) {
+      for (let layer = 0; layer < 2; layer++) {
+        c.beginPath();
+        c.moveTo(0, H);
+        const step = 28;
+        const speed = layer === 0 ? 3.2 : -2.1;
+        const amp = layer === 0 ? 7 : 5;
+        const base = topY + layer * 10;
+        for (let x = 0; x <= W + step; x += step) {
+          const y = base + Math.sin(x * 0.045 + now * speed + layer * 2) * amp;
+          c.lineTo(x, y);
+        }
+        c.lineTo(W, H);
+        c.closePath();
+        c.fillStyle = layer === 0 ? "rgba(190,238,252,0.26)" : "rgba(255,255,255,0.34)";
+        c.fill();
+      }
+      // En alt ince tehlike ışıltısı
+      const rim = c.createLinearGradient(0, H - 16, 0, H);
+      rim.addColorStop(0, "rgba(255,90,95,0)");
+      rim.addColorStop(1, "rgba(255,90,95,0.26)");
+      c.fillStyle = rim;
+      c.fillRect(0, H - 16, W, 16);
+    }
+    c.restore();
   }
 
   popups(popups) {
