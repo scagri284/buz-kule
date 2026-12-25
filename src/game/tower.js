@@ -1,6 +1,7 @@
 import {
   W, WALL, GROUND_Y, GAP, H,
   FLOOR_MAX_W, FLOOR_MIN_W, FLOOR_MAX_DX, TIGHTEN_OVER, TIGHTEN_MAX_W, TIGHTEN_MIN_W,
+  SPECIAL_FLOORS,
 } from "./config.js";
 import { PICKUP_CHANCE } from "./economy.js";
 
@@ -11,23 +12,46 @@ import { PICKUP_CHANCE } from "./economy.js";
  * diziden çıkar. Böylece bellek sabit kalır, 10.000. katta da 10. kattaki
  * kadar nesne tutulur.
  *
- * Genişlik yükseldikçe daralır ama alt sınır korunur — oyun zorlaşır,
- * imkânsızlaşmaz.
+ * Günün Kulesi modunda tarihten üretilen sabit tohum (PRNG) kullanılarak
+ * herkesin birebir aynı kat ve altın dizilimini oynaması sağlanır.
  */
+
+/** Tarih dizesinden ("2026-12-25") deterministik 32-bit tohum üretir. */
+export function seedFromDate(dateStr) {
+  let h = 2166136261 >>> 0;
+  const s = String(dateStr || "daily");
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h || 1;
+}
+
+/** Deterministik rastgele sayı üreteci (mulberry32). */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export function floorY(n) {
   return GROUND_Y - n * GAP;
 }
 
 /** Katın üstünde duran toplanabilir altın veya coin üretir (isteğe bağlı). */
-function makePickup(n, x, w, y) {
+function makePickup(n, x, w, y, rng) {
   if (n < PICKUP_CHANCE.minFloor) return null;
 
   let type = null;
   if (n % PICKUP_CHANCE.goldEvery === 0) {
     type = "gold";
   } else {
-    const r = Math.random();
+    const r = rng();
     if (r < PICKUP_CHANCE.gold) type = "gold";
     else if (r < PICKUP_CHANCE.gold + PICKUP_CHANCE.coin) type = "coin";
   }
@@ -36,18 +60,40 @@ function makePickup(n, x, w, y) {
   // Dar katlarda ortada, geniş katlarda güvenli kenar payıyla yerleştir
   const margin = Math.min(18, w * 0.3);
   const span = Math.max(0, w - margin * 2);
-  const px = x + margin + Math.random() * span;
+  const px = x + margin + rng() * span;
   const r = type === "gold" ? 9 : 7.5;
-  return { type, x: px, y: y - r - 7, r, collected: false, phase: Math.random() * Math.PI * 2 };
+  return { type, x: px, y: y - r - 7, r, collected: false, phase: rng() * Math.PI * 2 };
 }
 
-function makeFloor(n, prevFloor = null) {
+/** Katın özel tipini belirler: normal, spring (yaylı), cracked (çatlak), moving (kayar). */
+function pickFloorKind(n, prevFloor, rng) {
+  if (n === 0 || n % 50 === 0 || n < SPECIAL_FLOORS.springFrom) return "normal";
+  const r = rng();
+  let acc = 0;
+
+  if (n >= SPECIAL_FLOORS.springFrom) {
+    acc += SPECIAL_FLOORS.springChance;
+    if (r < acc && prevFloor?.kind !== "spring") return "spring";
+  }
+  if (n >= SPECIAL_FLOORS.crackedFrom) {
+    acc += SPECIAL_FLOORS.crackedChance;
+    // Üst üste iki çatlak buz çıkmasın ki oyuncu sıkışmasın
+    if (r < acc && prevFloor?.kind !== "cracked") return "cracked";
+  }
+  if (n >= SPECIAL_FLOORS.movingFrom) {
+    acc += SPECIAL_FLOORS.movingChance;
+    if (r < acc) return "moving";
+  }
+  return "normal";
+}
+
+function makeFloor(n, prevFloor = null, rng = Math.random) {
   const tight = Math.min(n / TIGHTEN_OVER, 1);
   // İlk 15 katta ısınma için biraz daha rahat platform genişliği
   const warmupBonus = n <= 15 ? (1 - (n - 1) / 15) * 24 : 0;
   const maxW = Math.min(W - WALL * 2 - 20, FLOOR_MAX_W - tight * TIGHTEN_MAX_W + warmupBonus);
   const minW = Math.min(maxW, FLOOR_MIN_W - tight * TIGHTEN_MIN_W + warmupBonus);
-  const w = minW + Math.random() * (maxW - minW);
+  const w = minW + rng() * (maxW - minW);
 
   // Ardışık katların ulaşılabilir yatay mesafede kalmasını sağla
   let minX = WALL;
@@ -61,20 +107,55 @@ function makeFloor(n, prevFloor = null) {
       maxX = W - WALL - w;
     }
   }
-  const x = minX + Math.random() * Math.max(0, maxX - minX);
+  const x = minX + rng() * Math.max(0, maxX - minX);
   const y = floorY(n);
-  return { n, x, w, y, ground: false, pickup: makePickup(n, x, w, y) };
+  const kind = pickFloorKind(n, prevFloor, rng);
+
+  // Kayar katlar için yumuşak yatay hız
+  let mvx = 0;
+  if (kind === "moving") {
+    const spd =
+      SPECIAL_FLOORS.movingSpeedMin +
+      rng() * (SPECIAL_FLOORS.movingSpeedMax - SPECIAL_FLOORS.movingSpeedMin);
+    mvx = rng() < 0.5 ? spd : -spd;
+  }
+
+  return {
+    n,
+    x,
+    prevX: x,
+    w,
+    y,
+    ground: false,
+    kind,
+    mvx,
+    cracking: false,
+    crackTimer: SPECIAL_FLOORS.crackFrames,
+    broken: false,
+    springBounce: 0,
+    pickup: makePickup(n, x, w, y, rng),
+  };
 }
 
 export class Tower {
   constructor() {
+    this.rng = Math.random;
+    this.seed = null;
     this.reset();
   }
 
-  reset() {
-    this.floors = [{ n: 0, x: 0, w: W, y: GROUND_Y, ground: true }];
+  reset(seed = null) {
+    this.seed = seed;
+    this.rng = seed !== null ? mulberry32(seed) : Math.random;
+    this.floors = [
+      {
+        n: 0, x: 0, prevX: 0, w: W, y: GROUND_Y,
+        ground: true, kind: "normal", mvx: 0,
+        cracking: false, crackTimer: 0, broken: false, springBounce: 0, pickup: null,
+      },
+    ];
     for (let i = 1; i <= 24; i++) {
-      this.floors.push(makeFloor(i, this.floors[this.floors.length - 1]));
+      this.floors.push(makeFloor(i, this.floors[this.floors.length - 1], this.rng));
     }
   }
 
@@ -83,7 +164,7 @@ export class Tower {
     let top = this.floors[this.floors.length - 1];
     let guard = 0;
     while (top.y > camY - 300 && guard < 40) {
-      this.floors.push(makeFloor(top.n + 1, top));
+      this.floors.push(makeFloor(top.n + 1, top, this.rng));
       top = this.floors[this.floors.length - 1];
       guard++;
     }
@@ -93,14 +174,53 @@ export class Tower {
   }
 
   /**
+   * Her 60Hz karede kayar katları hareket ettirir ve çatlak buzların süresini işler.
+   * @returns {Array} bu karede kırılan çatlak katların listesi
+   */
+  update() {
+    const justBroken = [];
+    for (const f of this.floors) {
+      f.prevX = f.x;
+      if (f.springBounce > 0.01) f.springBounce *= 0.82;
+      else f.springBounce = 0;
+
+      if (f.kind === "moving" && f.mvx !== 0) {
+        f.x += f.mvx;
+        const leftBound = WALL + 6;
+        const rightBound = W - WALL - 6 - f.w;
+        if (f.x <= leftBound) {
+          f.x = leftBound;
+          f.mvx = Math.abs(f.mvx);
+        } else if (f.x >= rightBound) {
+          f.x = rightBound;
+          f.mvx = -Math.abs(f.mvx);
+        }
+        // Üstündeki toplanmamış coin/altın da katla birlikte kayar
+        if (f.pickup && !f.pickup.collected) {
+          f.pickup.x += f.x - f.prevX;
+        }
+      }
+
+      if (f.kind === "cracked" && f.cracking && !f.broken) {
+        f.crackTimer--;
+        if (f.crackTimer <= 0) {
+          f.broken = true;
+          justBroken.push(f);
+        }
+      }
+    }
+    return justBroken;
+  }
+
+  /**
    * Yalnızca düşerken ve yalnızca üst yüzeyden çarpışma.
-   * prevBottom kontrolü "tünelleme"yi engeller: yüksek hızda bir kare
-   * içinde katın içinden geçip altına düşmeyi.
+   * Kırılmış çatlak katlar çarpışmadan çıkar.
    */
   collide(px, py, prevBottom, halfW, halfH) {
     const bottom = py + halfH;
     const edgePad = 3; // kenara ayak ucuyla temas eden inişlerde küçük tolerans
     for (const f of this.floors) {
+      if (f.broken) continue;
       if (
         prevBottom <= f.y + 3 &&
         bottom >= f.y &&
@@ -114,7 +234,7 @@ export class Tower {
   }
 
   /**
-   * Devam etme durumunda oyuncunun güvenle doğacağı geniş bir kat hazırlar.
+   * Devam etme durumunda oyuncunun güvenle doğacağı geniş ve sağlam bir kat hazırlar.
    */
   ensureSafeContinueFloor(targetN) {
     const n = Math.max(1, Math.floor(Number(targetN) || 1));
@@ -123,16 +243,28 @@ export class Tower {
     let floor = this.floors.find((f) => f.n === n);
     if (floor) {
       floor.x = safeX;
+      floor.prevX = safeX;
       floor.w = safeW;
+      floor.kind = "normal";
+      floor.mvx = 0;
+      floor.cracking = false;
+      floor.broken = false;
       floor.pickup = null;
       floor.safeContinue = true;
     } else {
       floor = {
         n,
         x: safeX,
+        prevX: safeX,
         w: safeW,
         y: floorY(n),
         ground: false,
+        kind: "normal",
+        mvx: 0,
+        cracking: false,
+        crackTimer: 0,
+        broken: false,
+        springBounce: 0,
         pickup: null,
         safeContinue: true,
       };

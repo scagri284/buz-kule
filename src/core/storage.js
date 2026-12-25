@@ -74,6 +74,13 @@ const DEFAULTS = {
   },
   // Teklif ekranında bekleyen oyun sonucu (uygulama kapanırsa kaybolmasın)
   pendingRun: null,
+  // Günün Kulesi (her gün sabit tohumlu günlük yarış kaydı)
+  dailyTower: {
+    date: null,
+    bestFloor: 0,
+    bestScore: 0,
+    attempts: 0,
+  },
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -135,6 +142,9 @@ function normalizeCache() {
   }
   cache.ads.totalToday = Math.max(0, Math.floor(Number(cache.ads.totalToday) || 0));
   cache.ads.shopCrystalsToday = Math.max(0, Math.floor(Number(cache.ads.shopCrystalsToday) || 0));
+  if (!cache.dailyTower || typeof cache.dailyTower !== "object") {
+    cache.dailyTower = { date: null, bestFloor: 0, bestScore: 0, attempts: 0 };
+  }
 }
 
 export function load() {
@@ -468,6 +478,16 @@ export function finalizeRun(runOverride = null) {
   const lastRun = recordRun(run);
   updateStreak(cache.stats);
 
+  // Günün Kulesi modundaysa günlük rekoru da güncelle
+  if (run.mode === "daily") {
+    const dt = dailyTowerStatus(run.dailyDate || today());
+    dt.attempts += 1;
+    const newDailyRecord = run.floor > dt.bestFloor;
+    if (newDailyRecord) dt.bestFloor = run.floor;
+    if (run.score > dt.bestScore) dt.bestScore = run.score;
+    lastRun.newDailyRecord = newDailyRecord;
+  }
+
   // Kristali tek seferlik anahtarla ekle (0 kristal olsa bile anahtarı işaretle)
   let grant;
   if ((run.crystals || 0) > 0) {
@@ -575,6 +595,15 @@ export const tutorialDone = () => cache.tutorialDone;
 export function grantAchievements(ids) {
   for (const id of ids) if (!cache.achievements.includes(id)) cache.achievements.push(id);
   save();
+}
+
+/** Bugünün sabit tohumlu kule rekorunu döndürür (yeni günde sıfırlanır). */
+export function dailyTowerStatus(now = today()) {
+  if (cache.dailyTower.date !== now) {
+    cache.dailyTower = { date: now, bestFloor: 0, bestScore: 0, attempts: 0 };
+    save();
+  }
+  return cache.dailyTower;
 }
 
 /** Bir oyunun sonucunu kaydeder, yeni rekor olup olmadığını döndürür. */

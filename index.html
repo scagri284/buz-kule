@@ -68,6 +68,8 @@
   .btn.on{background:rgba(95,200,222,.34);transform:scale(.93)}
   #btn-jump{width:86px;height:86px;font-size:15px;border-color:rgba(255,179,71,.45);color:var(--gold)}
   #btn-jump.on{background:rgba(255,179,71,.30)}
+  #actions{display:flex;gap:10px;align-items:flex-end;pointer-events:none}
+  #btn-down{width:54px;height:54px;font-size:18px;border-color:rgba(168,229,240,.40);color:var(--ice)}
 
   #btn-pause{
     position:absolute;
@@ -103,7 +105,10 @@
         <div class="btn" id="btn-left" role="button" tabindex="0" aria-label="Sola koş">◀</div>
         <div class="btn" id="btn-right" role="button" tabindex="0" aria-label="Sağa koş">▶</div>
       </div>
-      <div class="btn" id="btn-jump" role="button" tabindex="0" aria-label="Zıpla">ZIPLA</div>
+      <div id="actions">
+        <div class="btn" id="btn-down" role="button" tabindex="0" aria-label="Hızlı iniş">▼</div>
+        <div class="btn" id="btn-jump" role="button" tabindex="0" aria-label="Zıpla">ZIPLA</div>
+      </div>
     </div>
     <noscript><div id="noscript">Bu oyun için JavaScript gerekiyor.</div></noscript>
   </div>

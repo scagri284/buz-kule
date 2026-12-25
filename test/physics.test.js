@@ -2,12 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { Player } from "../src/game/player.js";
-import { Tower, floorY } from "../src/game/tower.js";
+import { Tower, floorY, seedFromDate } from "../src/game/tower.js";
 import { Combo } from "../src/game/combo.js";
 import { World, STATE } from "../src/game/world.js";
 import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
 import { updateStreak, evaluate } from "../src/game/achievements.js";
-import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES, COYOTE_FRAMES, FLOOR_MAX_DX } from "../src/game/config.js";
+import {
+  GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES, COYOTE_FRAMES,
+  FLOOR_MAX_DX, JUMP_BASE, DROP_SPEED, SPECIAL_FLOORS,
+} from "../src/game/config.js";
 import {
   floorCrystals,
   comboCrystals,
@@ -1039,4 +1042,122 @@ test("ardışık katlar makul yatay mesafede üretilir", () => {
     const dx = Math.abs((cur.x + cur.w / 2) - (prev.x + prev.w / 2));
     assert.ok(dx <= FLOOR_MAX_DX + 1, `ardışık katlar çok uzak: ${dx.toFixed(1)}px`);
   }
+});
+
+/* ---------- Buz Kule özgün mekanikler: özel katlar, Buz Dalışı, Günün Kulesi ---------- */
+
+test("özel katlar: yaylı buz fırlatır, çatlak buz süre dolunca kırılır, kayar kat oyuncuyu taşır", () => {
+  const tower = new Tower();
+
+  // 1) Yaylı buz testi
+  const fSpring = tower.floors[1];
+  fSpring.kind = "spring";
+  const p = new Player();
+  p.setCharacter(null);
+  p.onGround = false;
+  p.x = fSpring.x + fSpring.w / 2;
+  p.y = fSpring.y - p.h / 2 - 2;
+  p.vy = 4;
+  const eSpring = ev();
+  p.update(noInput, tower, eSpring);
+  assert.ok(eSpring.springHit, "yaylı kat fırlatma olayı yaymalı");
+  assert.ok(Math.abs(p.vy) > JUMP_BASE * 1.5, `yaylı fırlatma güçlü olmalı: ${p.vy}`);
+
+  // 2) Çatlak buz testi
+  const fCrack = tower.floors[2];
+  fCrack.kind = "cracked";
+  fCrack.cracking = false;
+  fCrack.broken = false;
+  fCrack.crackTimer = SPECIAL_FLOORS.crackFrames;
+  p.onGround = false;
+  p.x = fCrack.x + fCrack.w / 2;
+  p.y = fCrack.y - p.h / 2 - 2;
+  p.vy = 4;
+  p.update(noInput, tower, ev());
+  assert.equal(fCrack.cracking, true, "basılınca çatlamaya başlamalı");
+  for (let i = 0; i < SPECIAL_FLOORS.crackFrames; i++) tower.update();
+  assert.equal(fCrack.broken, true, "süre dolunca kırılmalı");
+  assert.equal(tower.collide(fCrack.x + fCrack.w / 2, fCrack.y - 10, fCrack.y - 2, 11, 15), null, "kırılan kat artık tutmamalı");
+
+  // 3) Kayar kat testi
+  const fMove = tower.floors[3];
+  fMove.kind = "moving";
+  fMove.x = 120;
+  fMove.prevX = 120;
+  fMove.w = 100;
+  fMove.mvx = 1.5;
+  p.x = 170;
+  p.y = fMove.y - p.h / 2;
+  p.vx = 0;
+  p.vy = 0;
+  p.onGround = true;
+  p.groundFloor = fMove;
+  tower.update();
+  p.update(noInput, tower, ev());
+  assert.ok(p.x > 171, `kayar kat oyuncuyu taşımalı: ${p.x}`);
+});
+
+test("Buz Dalışı havada hızlı indirir ve iniş sonrası hemen zıplayınca bonus verir", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+  p.onGround = false;
+  p.x = W / 2;
+  p.y = GROUND_Y - 120;
+  p.vx = 6;
+  p.vy = -2;
+
+  // Havada aşağı bas → Buz Dalışı başlar
+  const eDive = ev();
+  p.update({ ...noInput, downEdge: true }, tower, eDive);
+  assert.equal(eDive.dived, true);
+  assert.equal(p.diving, true);
+  assert.ok(p.vy >= DROP_SPEED, `dalış hızı yüksek olmalı: ${p.vy}`);
+  assert.ok(p.vx < 4, "dalış savrulmayı azaltmalı");
+
+  // Zemine inene kadar ilerlet
+  for (let i = 0; i < 20 && !p.onGround; i++) {
+    p.update(noInput, tower, ev());
+  }
+  assert.equal(p.onGround, true);
+  assert.ok(p.dropBoostTimer > 0, "dalış inişi yaylanma bonusu penceresi açmalı");
+
+  // Hemen zıpla → normal duruş zıplamasından (10.8 - 0.62 = 10.18) belirgin biçimde güçlü olmalı
+  const eBoost = ev();
+  p.vx = 0;
+  p.update({ ...noInput, jumpEdge: true }, tower, eBoost);
+  assert.equal(eBoost.dropBoosted, true);
+  assert.ok(Math.abs(p.vy) > (JUMP_BASE - 0.62) * 1.1, `dalış zıplaması bonuslu olmalı: ${Math.abs(p.vy)}`);
+});
+
+test("Günün Kulesi aynı tarihte birebir aynı kuleyi üretir ve günlük rekoru saklar", () => {
+  const t1 = new Tower();
+  const t2 = new Tower();
+  const t3 = new Tower();
+
+  t1.reset(seedFromDate("2026-12-25"));
+  t2.reset(seedFromDate("2026-12-25"));
+  t3.reset(seedFromDate("2026-12-26"));
+
+  for (let i = 1; i < 24; i++) {
+    assert.equal(t1.floors[i].x, t2.floors[i].x, "aynı tarihte kat konumları birebir aynı olmalı");
+    assert.equal(t1.floors[i].w, t2.floors[i].w);
+    assert.equal(t1.floors[i].kind, t2.floors[i].kind);
+  }
+  assert.notEqual(t1.floors[3].x, t3.floors[3].x, "farklı tarih farklı kule üretmeli");
+
+  store.resetAll();
+  const fin = store.finalizeRun({
+    runId: "daily-test-1",
+    mode: "daily",
+    dailyDate: "2026-12-25",
+    floor: 28,
+    score: 950,
+    combo: 6,
+    jumps: 30,
+    crystals: 28,
+  });
+  assert.equal(fin.committed, true);
+  assert.equal(fin.lastRun.newDailyRecord, true);
+  assert.equal(store.dailyTowerStatus("2026-12-25").bestFloor, 28);
 });

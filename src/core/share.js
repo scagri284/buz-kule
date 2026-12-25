@@ -26,7 +26,18 @@ function grad(ctx, colors, h) {
 }
 
 /** @returns {HTMLCanvasElement} */
-export function buildCard({ floor, score, combo, jumps, character, theme, streak, cosmetics = null }) {
+export function buildCard({
+  floor,
+  score,
+  combo,
+  jumps,
+  character,
+  theme,
+  streak,
+  cosmetics = null,
+  mode = "classic",
+  dailyDate = null,
+}) {
   const cv = document.createElement("canvas");
   cv.width = CARD_W;
   cv.height = CARD_H;
@@ -120,11 +131,15 @@ export function buildCard({ floor, score, combo, jumps, character, theme, streak
     c.fillText(streak + " GÜN SERİ", CARD_W / 2 + 300, boxY + 120);
   }
 
-  // bölge etiketi
+  // bölge etiketi (Günün Kulesi ise tarihle belirt)
   c.textAlign = "center";
-  c.fillStyle = "rgba(255,255,255,.4)";
+  c.fillStyle = mode === "daily" ? "#ffd98a" : "rgba(255,255,255,.4)";
   c.font = "600 40px 'Barlow Condensed', 'Arial Narrow', sans-serif";
-  c.fillText(theme.name.toUpperCase() + " BÖLGESİ", CARD_W / 2, 1560);
+  const zoneLabel =
+    mode === "daily" && dailyDate
+      ? `GÜNÜN KULESİ · ${dailyDate}`
+      : theme.name.toUpperCase() + " BÖLGESİ";
+  c.fillText(zoneLabel, CARD_W / 2, 1560);
 
   // çağrı
   c.fillStyle = "rgba(255,255,255,.75)";

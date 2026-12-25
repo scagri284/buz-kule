@@ -4,11 +4,12 @@ import {
   COMBO_TIERS, themeFor,
 } from "./config.js";
 import { Player } from "./player.js";
-import { Tower } from "./tower.js";
+import { Tower, seedFromDate } from "./tower.js";
 import { Combo } from "./combo.js";
 import { Particles, Popups, SpeedLines, TrailParticles } from "./particles.js";
 import { Tutorial } from "./tutorial.js";
 import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
+import { today } from "./achievements.js";
 import {
   floorCrystals,
   comboCrystals,
@@ -62,10 +63,14 @@ export class World {
     };
   }
 
-  reset() {
+  reset(opts = {}) {
+    this.mode = opts.mode === "daily" ? "daily" : "classic";
+    this.dailyDate = this.mode === "daily" ? opts.date || today() : null;
+    const seed = this.mode === "daily" ? seedFromDate(this.dailyDate) : null;
+
     this.player.reset();
     this.player.setCharacter(this.character);
-    this.tower.reset();
+    this.tower.reset(seed);
     this.combo.reset();
     this.particles.clear();
     this.popups.clear();
@@ -90,8 +95,8 @@ export class World {
     this.continueFreezeFrames = 0; // devam sonrası ekran kaymama süresi (kare)
   }
 
-  start(withTutorial = false) {
-    this.reset();
+  start(withTutorial = false, opts = {}) {
+    this.reset(opts);
     this.tutorial = new Tutorial(withTutorial);
     this.state = STATE.PLAY;
   }
@@ -168,6 +173,8 @@ export class World {
     const pickupEarned = this.pickupCrystals;
     this.on.death?.({
       runId: this.runId,
+      mode: this.mode,
+      dailyDate: this.dailyDate,
       continued: this.continued,
       floor: this.maxFloor,
       score: Math.floor(this.score),
@@ -196,14 +203,40 @@ export class World {
     }
     this.frames++;
 
-    const ev = { jumped: null, wallHit: null, landedOn: null, landPower: 0 };
+    // Kayar katları ilerlet ve süresi dolan çatlak buzları kır
+    const brokenFloors = this.tower.update();
+    for (const bf of brokenFloors) {
+      this.particles.burst(bf.x + bf.w / 2, bf.y + 6, "#cdf2fa", 14);
+      this.on.floorBreak?.(bf);
+    }
+
+    const ev = {
+      jumped: null,
+      wallHit: null,
+      landedOn: null,
+      landPower: 0,
+      dived: false,
+      diveLanded: false,
+      dropBoosted: false,
+      springHit: null,
+    };
     this.player.update(this.input, this.tower, ev);
 
     // --- olayları ses/titreşim katmanına ilet ---
     if (ev.jumped !== null) {
-      this.particles.burst(this.player.x, this.player.y + this.player.h / 2, this.theme.ice[1], 4 + Math.round(ev.jumped * 8));
+      const pColor = ev.dropBoosted ? "#ffd98a" : this.theme.ice[1];
+      this.particles.burst(this.player.x, this.player.y + this.player.h / 2, pColor, 4 + Math.round(ev.jumped * 8));
       if (ev.jumped > 0.55) this.tutorialBigJump = true;
+      if (ev.dropBoosted) this.popups.add("DALIŞ ZIPLAMASI!", "#ffd98a", false);
       this.on.jump?.(ev.jumped);
+    }
+    if (ev.dived) {
+      this.particles.burst(this.player.x, this.player.y, "#a8e5f0", 7);
+      this.on.dive?.();
+    }
+    if (ev.diveLanded) {
+      this.shake = Math.max(this.shake, 3.8);
+      this.particles.burst(this.player.x, this.player.y + this.player.h / 2, "#cdf2fa", 10);
     }
     if (ev.wallHit !== null) {
       this.shake = Math.max(this.shake, ev.wallHit * 4.2);
@@ -212,6 +245,12 @@ export class World {
     }
     if (ev.landedOn) {
       this.handleLanding(ev.landedOn, ev.landPower);
+    }
+    if (ev.springHit) {
+      this.shake = Math.max(this.shake, 4.5);
+      this.particles.burst(this.player.x, ev.springHit.y, "#ffd966", 14);
+      this.popups.add("YAYLI!", "#ffd966", false);
+      this.on.spring?.();
     }
 
     // --- bloklardaki toplanabilir altın ve coinler ---

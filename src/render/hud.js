@@ -73,9 +73,13 @@ export function drawHUD(ctx, world, best, hint = null) {
 
   // --- tema adı: üst ortadaki duraklat düğmesinin altında rahat boşlukla kalır ---
   c.textAlign = "center";
-  c.fillStyle = "rgba(168,229,240,.65)";
+  c.fillStyle = world.mode === "daily" ? COLOR.goldHot : "rgba(168,229,240,.65)";
   c.font = `600 11px ${FONT}`;
-  c.fillText(world.themeName.toUpperCase(), W / 2, 70);
+  const regionLabel =
+    world.mode === "daily"
+      ? `GÜNÜN KULESİ · ${world.themeName.toUpperCase()}`
+      : world.themeName.toUpperCase();
+  c.fillText(regionLabel, W / 2, 70);
 
   // --- aktif combo: bölge adının altında, düğmeyle çakışmadan gösterilir ---
   if (world.combo.active) {

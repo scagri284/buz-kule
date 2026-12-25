@@ -87,6 +87,7 @@ export class Renderer {
   floors(tower, theme, camY) {
     const c = this.ctx;
     for (const f of tower.floors) {
+      if (f.broken) continue;
       const y = f.y - camY;
       if (y < -40 || y > H + 46) continue;
 
@@ -103,31 +104,102 @@ export class Renderer {
       }
 
       const h = 13;
-      c.fillStyle = theme.floor;
-      c.fillRect(f.x, y, f.w, h);
+      const shakeX = f.kind === "cracked" && f.cracking ? (Math.random() - 0.5) * 4 : 0;
+      const bounceY = f.kind === "spring" ? (f.springBounce || 0) * 4 : 0;
+      const fx = f.x + shakeX;
+      const fy = y + bounceY;
 
-      const g = c.createLinearGradient(0, y, 0, y + h);
-      g.addColorStop(0, theme.ice[0]);
-      g.addColorStop(0.35, theme.ice[1]);
-      g.addColorStop(1, theme.ice[2]);
-      c.fillStyle = g;
-      c.fillRect(f.x, y, f.w, 6);
+      if (f.kind === "spring") {
+        // Yaylı Buz: parlak altın-turkuaz şerit ve yukarı oklar
+        c.fillStyle = "#1b4965";
+        c.fillRect(fx, fy, f.w, h);
+        const sg = c.createLinearGradient(0, fy, 0, fy + 7);
+        sg.addColorStop(0, "#fff3b0");
+        sg.addColorStop(0.5, "#ffd166");
+        sg.addColorStop(1, "#ff9f1c");
+        c.fillStyle = sg;
+        c.fillRect(fx, fy, f.w, 7);
+        c.fillStyle = "rgba(0,0,0,.35)";
+        c.fillRect(fx, fy + h - 3, f.w, 3);
 
-      c.fillStyle = "rgba(0,0,0,.40)";
-      c.fillRect(f.x, y + h - 3, f.w, 3);
+        // Yukarı fırlatma işaretleri
+        c.fillStyle = "#102438";
+        const count = Math.max(2, Math.floor(f.w / 34));
+        for (let i = 0; i < count; i++) {
+          const ax = fx + ((i + 0.5) * f.w) / count;
+          c.beginPath();
+          c.moveTo(ax, fy + 1.5);
+          c.lineTo(ax + 4, fy + 6);
+          c.lineTo(ax - 4, fy + 6);
+          c.closePath();
+          c.fill();
+        }
+      } else if (f.kind === "cracked") {
+        // Çatlak Buz: açık kırılgan buz rengi + belirgin çatlak çizgileri
+        const urgency = f.cracking ? 1 - f.crackTimer / 38 : 0;
+        c.fillStyle = urgency > 0.5 ? "#5a3240" : "#2d5d7b";
+        c.fillRect(fx, fy, f.w, h);
+        c.fillStyle = urgency > 0.5 ? "#ffccd5" : "#e0f7ff";
+        c.fillRect(fx, fy, f.w, 6);
+        c.fillStyle = "rgba(0,0,0,.35)";
+        c.fillRect(fx, fy + h - 3, f.w, 3);
+
+        // Zikzak çatlak çizgileri
+        c.strokeStyle = urgency > 0.5 ? "#ff5a5f" : "#0b2545";
+        c.lineWidth = 1.4;
+        c.beginPath();
+        const segs = Math.max(2, Math.floor(f.w / 32));
+        for (let i = 1; i <= segs; i++) {
+          const cx = fx + (i * f.w) / (segs + 1);
+          c.moveTo(cx - 4, fy);
+          c.lineTo(cx + 2, fy + 5);
+          c.lineTo(cx - 2, fy + h - 1);
+        }
+        c.stroke();
+      } else if (f.kind === "moving") {
+        // Kayar Kat: mor-mavi metalik ray ve kenar yön işaretleri
+        c.fillStyle = "#3c366b";
+        c.fillRect(fx, fy, f.w, h);
+        const mg = c.createLinearGradient(0, fy, 0, fy + 6);
+        mg.addColorStop(0, "#e2dcff");
+        mg.addColorStop(1, "#9b8afb");
+        c.fillStyle = mg;
+        c.fillRect(fx, fy, f.w, 6);
+        c.fillStyle = "rgba(0,0,0,.40)";
+        c.fillRect(fx, fy + h - 3, f.w, 3);
+
+        // Yan ok noktaları
+        c.fillStyle = "#ffffff";
+        c.fillRect(fx + 4, fy + 2, 4, 2);
+        c.fillRect(fx + f.w - 8, fy + 2, 4, 2);
+      } else {
+        // Standart buz katı
+        c.fillStyle = theme.floor;
+        c.fillRect(fx, fy, f.w, h);
+
+        const g = c.createLinearGradient(0, fy, 0, fy + h);
+        g.addColorStop(0, theme.ice[0]);
+        g.addColorStop(0.35, theme.ice[1]);
+        g.addColorStop(1, theme.ice[2]);
+        c.fillStyle = g;
+        c.fillRect(fx, fy, f.w, 6);
+
+        c.fillStyle = "rgba(0,0,0,.40)";
+        c.fillRect(fx, fy + h - 3, f.w, 3);
+      }
 
       if (f.safeContinue) {
         // Devam etme sonrası güvenli geniş kat parlaması
         c.fillStyle = "rgba(255,217,138,.9)";
-        c.fillRect(f.x, y - 2, f.w, 2.5);
+        c.fillRect(fx, fy - 2, f.w, 2.5);
       }
 
       if (f.n % 50 === 0) {
         c.fillStyle = "rgba(255,179,71,.85)";
-        c.fillRect(f.x, y - 2, f.w, 2);
+        c.fillRect(fx, fy - 2, f.w, 2);
         c.font = "700 11px 'Barlow Condensed', 'Arial Narrow', sans-serif";
         c.textAlign = "left";
-        c.fillText(f.n + ". KAT", f.x + 2, y - 7);
+        c.fillText(f.n + ". KAT", fx + 2, fy - 7);
       }
 
       // Blok üstündeki toplanabilir altın ve coin çizimi
@@ -178,6 +250,21 @@ export class Renderer {
 
     c.save();
     c.translate(x, y);
+
+    // Buz Dalışı sırasında yukarı doğru keskin düşüş çizgileri
+    if (p.diving) {
+      c.strokeStyle = "rgba(205,242,250,.72)";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-7, -bh * 0.55);
+      c.lineTo(-7, -bh * 1.25);
+      c.moveTo(0, -bh * 0.65);
+      c.lineTo(0, -bh * 1.45);
+      c.moveTo(7, -bh * 0.55);
+      c.lineTo(7, -bh * 1.25);
+      c.stroke();
+    }
+
     c.scale(p.face, 1);
 
     const look = p.look || { body: "#e8543f", skin: "#f5c9a0", hat: "#2f6f8f", hatStyle: "cap" };

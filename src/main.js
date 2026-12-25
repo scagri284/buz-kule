@@ -156,6 +156,18 @@ const world = new World({
     audio.sfxCoin(type === "gold");
     platform.haptic.land();
   },
+  spring() {
+    audio.sfxSpring();
+    platform.haptic.jump();
+  },
+  floorBreak() {
+    audio.sfxCrack();
+    platform.haptic.wall();
+  },
+  dive() {
+    audio.sfxDive();
+    platform.haptic.land();
+  },
   themeChange() {
     audio.sfxRecord();
   },
@@ -224,13 +236,13 @@ world.input = input;
 
 /* ---------- eylemler ---------- */
 
-function startGame() {
+function startGame(mode = "classic") {
   ensureRunFinalized();
   unlockAudio();
   world.setCharacter(getCharacter(store.character()));
   world.setCosmetics(store.equippedCosmetics());
-  // Öğretici yalnızca ilk oyunda, bir kez
-  world.start(!store.tutorialDone());
+  // Öğretici yalnızca klasik moddaki ilk oyunda, bir kez
+  world.start(mode === "classic" && !store.tutorialDone(), { mode });
   screen = "game";
   lastRun = null;
   lastUnlocks = [];
@@ -262,6 +274,8 @@ async function doShare() {
       theme: world.theme,
       streak: store.stats().streak ?? 0,
       cosmetics: store.equippedCosmetics(),
+      mode: world.mode,
+      dailyDate: world.dailyDate,
     });
     const res = await shareCard(card, lastRunResult);
     const msg = {
@@ -524,7 +538,8 @@ async function handleRestorePurchases() {
 
 function doAction(action) {
   audio.sfxUi();
-  if (action === "play") return startGame();
+  if (action === "play") return startGame(screen === "game" && world.mode === "daily" ? "daily" : "classic");
+  if (action === "play-daily") return startGame("daily");
   if (action === "menu") return toMenu();
   if (action === "resume") {
     world.unpause();
@@ -731,8 +746,8 @@ canvas.addEventListener("pointerdown", (e) => {
   }
 
   // butona denk gelmeyen dokunuş: menüde ve ölümde hızlı başlatma
-  if (screen === "menu") startGame();
-  else if (world.state === STATE.DEAD && performance.now() - diedAt > 600) startGame();
+  if (screen === "menu") startGame("classic");
+  else if (world.state === STATE.DEAD && performance.now() - diedAt > 600) startGame(world.mode);
 });
 
 /* ---------- duraklatma butonu ---------- */
@@ -812,9 +827,9 @@ function update() {
   }
 
   if (screen === "menu" && input.anyEdge) {
-    startGame();
+    startGame("classic");
   } else if (world.state === STATE.DEAD && input.anyEdge && performance.now() - diedAt > 600) {
-    startGame();
+    startGame(world.mode);
   } else if (screen === "game") {
     world.update();
   }
@@ -874,6 +889,7 @@ function render(alpha) {
       isTouch,
       crystals: crystalAnim.shown,
       dailyBanner,
+      dailyTower: store.dailyTowerStatus(),
     });
   } else if (world.state === STATE.PAUSED) {
     regions = drawPause(c, { world });

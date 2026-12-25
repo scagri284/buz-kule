@@ -141,7 +141,7 @@ export function drawCrystalBadge(c, x, y, amount, align = "right") {
 
 /* ================= MENÜ ================= */
 
-export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null }) {
+export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, dailyTower = null }) {
   const regions = [];
   veil(c, 0.8);
 
@@ -151,11 +151,11 @@ export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null }
   // Yeni gün giriş ödülü bildirimi
   if (dailyBanner && dailyBanner.amount > 0) {
     const bw = 276;
-    const bh = 30;
+    const bh = 28;
     const bx = W / 2 - bw / 2;
-    const by = 58;
+    const by = 54;
     c.fillStyle = "rgba(95,200,222,.14)";
-    roundRect(c, bx, by, bw, bh, 15);
+    roundRect(c, bx, by, bw, bh, 14);
     c.fill();
     c.strokeStyle = "rgba(168,229,240,.45)";
     c.lineWidth = 1.2;
@@ -166,51 +166,59 @@ export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null }
     c.fillStyle = COLOR.goldHot;
     c.font = `700 13px ${FONT}`;
     const label = `GÜNLÜK GİRİŞ: +${dailyBanner.amount} KRİSTAL  ·  ${dailyBanner.streak}. GÜN`;
-    c.fillText(label, W / 2 + 8, by + 19);
+    c.fillText(label, W / 2 + 8, by + 18);
   }
 
   c.textAlign = "center";
   c.fillStyle = COLOR.ice;
   c.font = `34px ${DISPLAY}`;
-  c.fillText("BUZ KULE", W / 2, H * 0.22);
+  c.fillText("BUZ KULE", W / 2, 138);
 
   c.fillStyle = COLOR.gold;
   c.font = `600 14px ${FONT}`;
-  c.fillText("NE KADAR HIZLI KOŞARSAN", W / 2, H * 0.22 + 26);
-  c.fillText("O KADAR YÜKSEĞE ZIPLARSIN", W / 2, H * 0.22 + 44);
+  c.fillText("NE KADAR HIZLI KOŞARSAN", W / 2, 162);
+  c.fillText("O KADAR YÜKSEĞE ZIPLARSIN", W / 2, 180);
 
   const lines = isTouch
-    ? ["◀ ▶ koş    ZIPLA butonu", "duvara çarp → hızını koruyarak sek", "2+ kat birden atla → COMBO"]
-    : ["← →  veya  A D   koş", "BOŞLUK  zıpla    ESC  duraklat", "duvara çarp → hızını koruyarak sek", "2+ kat birden atla → COMBO"];
+    ? ["◀ ▶ koş   ZIPLA   ▼ hızlı iniş", "duvara çarp → hızını koruyarak sek", "yaylı, çatlak ve kayar katlara dikkat!"]
+    : ["← →  veya  A D   koş    ↓ / S  hızlı iniş", "BOŞLUK  zıpla    ESC  duraklat", "duvara çarp → hızını koruyarak sek", "yaylı, çatlak ve kayar katlarla combo kur"];
 
   c.fillStyle = COLOR.dim;
   c.font = `600 13px ${FONT}`;
-  lines.forEach((l, i) => c.fillText(l, W / 2, H * 0.37 + i * 20));
+  lines.forEach((l, i) => c.fillText(l, W / 2, 214 + i * 19));
 
   if (stats.bestFloor > 0) {
     c.fillStyle = COLOR.text;
-    c.font = `700 18px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.52);
+    c.font = `700 17px ${FONT}`;
+    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, 308);
     c.fillStyle = COLOR.dim;
-    c.font = `600 13px ${FONT}`;
-    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, H * 0.52 + 19);
+    c.font = `600 12px ${FONT}`;
+    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, 326);
   }
 
   // günlük seri — geri dönme sebebi, o yüzden menüde görünür yerde
   if ((stats.streak ?? 0) >= 1 && (stats.runs > 0 || dailyBanner)) {
     c.fillStyle = COLOR.gold;
     c.font = `700 14px ${FONT}`;
-    c.fillText(stats.streak + " GÜN SERİ", W / 2, H * 0.52 + 39);
+    c.fillText(stats.streak + " GÜN SERİ", W / 2, 346);
   }
 
-  const bw = 200;
-  const by = H * 0.61;
-  button(c, regions, { x: W / 2 - bw / 2, y: by, w: bw, h: 48, label: "OYNA", action: "play", accent: true });
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 56, w: 96, h: 40, label: "KARAKTER", action: "characters", small: true });
-  button(c, regions, { x: W / 2 + 4, y: by + 56, w: 96, h: 40, label: "MAĞAZA", action: "shop", accent: true, small: true });
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 104, w: 63, h: 34, label: "AYAR", action: "settings", small: true });
-  button(c, regions, { x: W / 2 - 31, y: by + 104, w: 63, h: 34, label: "SKOR", action: "scores", small: true });
-  button(c, regions, { x: W / 2 + 37, y: by + 104, w: 63, h: 34, label: "ÖDÜL", action: "achievements", small: true });
+  const bw = 204;
+  const by = 370;
+  button(c, regions, { x: W / 2 - bw / 2, y: by, w: bw, h: 46, label: "OYNA", action: "play", accent: true });
+
+  // Sabit tohumlu günlük yarış modu (herkes aynı kuleyi tırmanır)
+  const dailyLabel =
+    (dailyTower?.bestFloor || 0) > 0
+      ? `GÜNÜN KULESİ · ${dailyTower.bestFloor}. KAT`
+      : "GÜNÜN KULESİ";
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 54, w: bw, h: 36, label: dailyLabel, action: "play-daily", small: true });
+
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 98, w: 98, h: 38, label: "KARAKTER", action: "characters", small: true });
+  button(c, regions, { x: W / 2 + 4, y: by + 98, w: 98, h: 38, label: "MAĞAZA", action: "shop", accent: true, small: true });
+  button(c, regions, { x: W / 2 - bw / 2, y: by + 144, w: 64, h: 34, label: "AYAR", action: "settings", small: true });
+  button(c, regions, { x: W / 2 - 32, y: by + 144, w: 64, h: 34, label: "SKOR", action: "scores", small: true });
+  button(c, regions, { x: W / 2 + 38, y: by + 144, w: 64, h: 34, label: "ÖDÜL", action: "achievements", small: true });
 
   c.globalAlpha = blink();
   c.fillStyle = COLOR.goldHot;
@@ -277,9 +285,15 @@ export function drawDead(
   c.font = `26px ${DISPLAY}`;
   c.fillText("DÜŞTÜN", W / 2, 92);
 
+  if (world.mode === "daily" && world.dailyDate) {
+    c.fillStyle = COLOR.goldHot;
+    c.font = `700 12px ${FONT}`;
+    c.fillText(`GÜNÜN KULESİ · ${world.dailyDate}`, W / 2, 110);
+  }
+
   c.fillStyle = COLOR.dim;
   c.font = `600 12px ${FONT}`;
-  c.fillText("ULAŞTIĞIN KAT", W / 2, 126);
+  c.fillText("ULAŞTIĞIN KAT", W / 2, 128);
   c.fillStyle = COLOR.text;
   c.font = `700 54px ${FONT}`;
   c.fillText(String(world.maxFloor), W / 2, 174);
@@ -335,7 +349,11 @@ export function drawDead(
   c.fillText(detail, boxX + 42, boxY + 41);
 
   c.textAlign = "center";
-  if (lastRun?.newFloorRecord) {
+  if (world.mode === "daily" && lastRun?.newDailyRecord) {
+    c.fillStyle = COLOR.gold;
+    c.font = `14px ${DISPLAY}`;
+    c.fillText("GÜNÜN REKORU!", W / 2, 328);
+  } else if (lastRun?.newFloorRecord) {
     c.fillStyle = COLOR.gold;
     c.font = `14px ${DISPLAY}`;
     c.fillText("YENİ REKOR!", W / 2, 328);

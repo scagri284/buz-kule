@@ -163,6 +163,24 @@ export function sfxCoin(isGold = false) {
   }
 }
 
+/** Yaylı buz fırlatma sesi. */
+export function sfxSpring() {
+  tone({ freq: 240, freq2: 880, type: "triangle", dur: 0.18, vol: 0.22 });
+  tone({ freq: 520, freq2: 1180, type: "sine", dur: 0.14, vol: 0.12, delay: 0.04 });
+}
+
+/** Çatlak buz kırılma sesi. */
+export function sfxCrack() {
+  noise({ dur: 0.11, vol: 0.2, cutoff: 3400 });
+  tone({ freq: 340, freq2: 110, type: "square", dur: 0.09, vol: 0.12 });
+}
+
+/** Havada Buz Dalışı (hızlı iniş) sesi. */
+export function sfxDive() {
+  tone({ freq: 560, freq2: 170, type: "triangle", dur: 0.11, vol: 0.16 });
+  noise({ dur: 0.07, vol: 0.09, cutoff: 2200 });
+}
+
 /* ---------- müzik ---------- */
 
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7];

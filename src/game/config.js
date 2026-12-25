@@ -23,8 +23,25 @@ export const JUMP_BASE = 10.8;
 export const JUMP_SPEED = 1.05;
 export const JUMP_BUFFER_FRAMES = 6; // yere değmeden en fazla kaç kare önceki zıplama saklanır
 export const COYOTE_FRAMES = 6;      // platform kenarından ayrıldıktan sonra zıplama toleransı
+export const DROP_SPEED = 17.5;      // havada hızlı iniş (Buz Dalışı) dikey hızı
+export const DROP_BOOST_WINDOW = 10; // dalış inişinden sonra yaylanma bonusu penceresi (kare)
+export const DROP_JUMP_BONUS = 1.12; // dalış sonrası hemen zıplayınca ek güç çarpanı
 export const WALL_KEEP = 0.92; // duvardan sekerken korunan hız oranı
 export const MAX_FALL = 20;
+
+// --- özel kat sabitleri ---
+export const SPECIAL_FLOORS = {
+  springFrom: 12,      // Yaylı Buz kaçıncı kattan sonra çıkar
+  springChance: 0.13,
+  springMult: 1.62,    // yaylı kat zıplatma çarpanı
+  crackedFrom: 18,     // Çatlak Buz kaçıncı kattan sonra çıkar
+  crackedChance: 0.17,
+  crackFrames: 38,     // basıldıktan kaç kare sonra kırılır (~0.63 sn)
+  movingFrom: 35,      // Kayar Kat kaçıncı kattan sonra çıkar
+  movingChance: 0.14,
+  movingSpeedMin: 1.05,
+  movingSpeedMax: 1.65,
+};
 
 // --- ilerleme ---
 export const SCROLL_START_FLOOR = 10; // bu kata kadar ekran kaymaz

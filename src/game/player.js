@@ -1,7 +1,9 @@
 import {
   W, WALL, GROUND_Y, GRAV, ACCEL, AIR_ACCEL_MULT, BRAKE_MULT,
   MAX_SPEED, FRIC_GND, FRIC_AIR,
-  JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, COYOTE_FRAMES, WALL_KEEP, MAX_FALL,
+  JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, COYOTE_FRAMES,
+  DROP_SPEED, DROP_BOOST_WINDOW, DROP_JUMP_BONUS, SPECIAL_FLOORS,
+  WALL_KEEP, MAX_FALL,
 } from "./config.js";
 
 /**
@@ -66,6 +68,9 @@ export class Player {
     this.maxJumpPower = 0;
     this.jumpBuffer = 0; // yere inmeden önce basılan zıplama için kalan kare sayısı
     this.coyote = 0;     // kenardan ayrıldıktan sonra zıplama toleransı (kare)
+    this.diving = false; // havada hızlı iniş (Buz Dalışı) aktif mi
+    this.dropBoostTimer = 0; // dalış inişinden sonra yaylanma bonusu penceresi
+    this.groundFloor = null; // üzerinde durulan kat (kayar kat taşıması için)
   }
 
   /** 0..1 — yerde ulaşılabilir azami hıza oranla. Gösterge ve efekt şiddeti. */
@@ -81,6 +86,11 @@ export class Player {
   update(input, tower, events) {
     this.px = this.x;
     this.py = this.y;
+
+    // Kayar katın üstündeysek katın hareketini oyuncuya aktar
+    if (this.onGround && this.groundFloor && !this.groundFloor.broken && this.groundFloor.mvx) {
+      this.x += this.groundFloor.x - this.groundFloor.prevX;
+    }
 
     // --- yatay ---
     let dir = 0;
@@ -107,14 +117,30 @@ export class Player {
     if (this.jumpBuffer > 0 && (this.onGround || this.coyote > 0)) {
       const power = this.power;
       if (power > this.maxJumpPower) this.maxJumpPower = power;
-      this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED) * this.mods.jump;
+      const dropBoost = this.dropBoostTimer > 0 ? DROP_JUMP_BONUS : 1;
+      this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED) * this.mods.jump * dropBoost;
       this.onGround = false;
+      this.groundFloor = null;
+      this.diving = false;
       this.coyote = 0;     // zıplama yapılınca kenar hakkı hemen biter (çift zıplama yok)
       this.jumpFrom = this.lastFloor;
       this.squash = 0.72;
       this.jumpCount++;
       this.jumpBuffer = 0; // kullanıldığı anda temizle ki ikinci kez zıplamasın
+      if (dropBoost > 1) {
+        this.dropBoostTimer = 0;
+        events.dropBoosted = true;
+      }
       events.jumped = power;
+    }
+
+    // --- Buz Dalışı: havada aşağı basınca dikey hızla nokta inişi yap ---
+    if (!this.onGround && input.downEdge && !this.diving) {
+      this.diving = true;
+      this.vy = Math.max(this.vy, DROP_SPEED);
+      this.vx *= 0.45; // savrulmayı kesip alttaki kata nişan al
+      this.squash = 0.68;
+      events.dived = true;
     }
 
     // --- dikey ---
@@ -150,21 +176,58 @@ export class Player {
     // --- kat çarpışması (yalnızca düşerken) ---
     const wasOnGround = this.onGround;
     this.onGround = false;
+    this.groundFloor = null;
     if (this.vy >= 0) {
       const f = tower.collide(this.x, this.y, prevBottom, half, this.h / 2);
       if (f) {
         const impactVy = this.vy; // iniş hızını sıfırlamadan önce sakla
+        const wasDiving = this.diving;
+        this.diving = false;
         this.y = f.y - this.h / 2;
-        this.vy = 0;
-        this.onGround = true;
-        this.coyote = COYOTE_FRAMES;
-        this.squash = 1.35;
+
         if (f.n !== this.lastFloor || f.n === 0) {
           events.landedOn = f;
           events.landPower = Math.min(Math.abs(impactVy) / 12 + 0.2, 1);
         }
         this.lastFloor = f.n;
+
+        // Çatlak buza basılınca kırılma geri sayımı başlar
+        if (f.kind === "cracked" && !f.cracking) {
+          f.cracking = true;
+        }
+
+        // Yaylı buz: yatay hızı koruyarak otomatik yüksek fırlatır
+        if (f.kind === "spring") {
+          const diveBonus = wasDiving ? 1.1 : 1;
+          this.vy =
+            -(JUMP_BASE * SPECIAL_FLOORS.springMult + Math.abs(this.vx) * JUMP_SPEED * 0.85) *
+            this.mods.jump *
+            diveBonus;
+          this.onGround = false;
+          this.groundFloor = null;
+          this.coyote = 0;
+          this.jumpBuffer = 0;
+          this.jumpFrom = f.n;
+          this.squash = 0.64;
+          f.springBounce = 1;
+          events.springHit = f;
+        } else {
+          this.vy = 0;
+          this.onGround = true;
+          this.groundFloor = f;
+          this.coyote = COYOTE_FRAMES;
+          this.squash = wasDiving ? 1.48 : 1.35;
+          if (wasDiving) {
+            // Dalış sonrası hemen zıplanırsa yaylanma bonusu verir
+            this.dropBoostTimer = DROP_BOOST_WINDOW;
+            events.diveLanded = true;
+          }
+        }
       }
+    }
+
+    if (this.dropBoostTimer > 0) {
+      this.dropBoostTimer--;
     }
 
     // Kenardan yürüyerek/kayarak düşüldüyse coyote sayacını bir azalt

@@ -12,14 +12,17 @@ export const input = {
   right: false,
   jump: false,
   jumpEdge: false,
+  down: false,
+  downEdge: false,
   anyEdge: false,
   pauseEdge: false,
 };
 
-const held = { left: false, right: false, jump: false };
+const held = { left: false, right: false, jump: false, down: false };
 
 function set(key, on) {
   if (key === "jump" && on && !held.jump) input.jumpEdge = true;
+  if (key === "down" && on && !held.down) input.downEdge = true;
   if (on && !held[key]) input.anyEdge = true;
   held[key] = on;
   input[key] = on;
@@ -28,6 +31,7 @@ function set(key, on) {
 /** Her kareden sonra çağrılır — kenar bayrakları tek kare yaşar. */
 export function consumeEdges() {
   input.jumpEdge = false;
+  input.downEdge = false;
   input.anyEdge = false;
   input.pauseEdge = false;
 }
@@ -45,6 +49,10 @@ export function initKeyboard(onUnlock) {
       set("jump", true);
       e.preventDefault();
     }
+    if (c === "ArrowDown" || c === "KeyS") {
+      set("down", true);
+      e.preventDefault();
+    }
     if (c === "Escape" || c === "KeyP") input.pauseEdge = true;
     if (c === "Enter") input.anyEdge = true;
     onUnlock?.();
@@ -55,6 +63,7 @@ export function initKeyboard(onUnlock) {
     if (c === "ArrowLeft" || c === "KeyA") set("left", false);
     if (c === "ArrowRight" || c === "KeyD") set("right", false);
     if (c === "Space" || c === "ArrowUp" || c === "KeyW") set("jump", false);
+    if (c === "ArrowDown" || c === "KeyS") set("down", false);
   });
 
   // Pencere odağı giderse basılı tuşlar takılı kalmasın
@@ -62,6 +71,7 @@ export function initKeyboard(onUnlock) {
     set("left", false);
     set("right", false);
     set("jump", false);
+    set("down", false);
   });
 }
 
@@ -90,6 +100,7 @@ export function initTouch(onUnlock) {
   bind(document.getElementById("btn-left"), "left");
   bind(document.getElementById("btn-right"), "right");
   bind(document.getElementById("btn-jump"), "jump");
+  bind(document.getElementById("btn-down"), "down");
 }
 
 /**
@@ -99,8 +110,9 @@ export function initTouch(onUnlock) {
  * Gamepad durumu klavye/dokunmatikten AYRI tutulur ve sonunda OR'lanır.
  * Aynı bayrağa yazsalardı, kol takılıyken klavye her karede sıfırlanırdı.
  */
-const padState = { left: false, right: false, jump: false };
+const padState = { left: false, right: false, jump: false, down: false };
 let padJumpHeld = false;
+let padDownHeld = false;
 let padPauseHeld = false;
 
 export function pollGamepad() {
@@ -115,10 +127,11 @@ export function pollGamepad() {
   }
 
   if (!pad) {
-    padState.left = padState.right = padState.jump = false;
-    padJumpHeld = padPauseHeld = false;
+    padState.left = padState.right = padState.jump = padState.down = false;
+    padJumpHeld = padDownHeld = padPauseHeld = false;
   } else {
     const ax = pad.axes[0] || 0;
+    const ay = pad.axes[1] || 0;
     padState.left = ax < -0.35 || !!pad.buttons[14]?.pressed;
     padState.right = ax > 0.35 || !!pad.buttons[15]?.pressed;
 
@@ -130,6 +143,11 @@ export function pollGamepad() {
     padJumpHeld = jump;
     padState.jump = jump;
 
+    const down = ay > 0.45 || !!pad.buttons[13]?.pressed;
+    if (down && !padDownHeld) input.downEdge = true;
+    padDownHeld = down;
+    padState.down = down;
+
     const start = !!pad.buttons[9]?.pressed;
     if (start && !padPauseHeld) input.pauseEdge = true;
     padPauseHeld = start;
@@ -139,4 +157,5 @@ export function pollGamepad() {
   input.left = held.left || padState.left;
   input.right = held.right || padState.right;
   input.jump = held.jump || padState.jump;
+  input.down = held.down || padState.down;
 }
