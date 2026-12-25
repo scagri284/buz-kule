@@ -267,7 +267,7 @@ export class Renderer {
 
       const h = 13;
       const shakeX = f.kind === "cracked" && f.cracking ? (Math.random() - 0.5) * 4 : 0;
-      const bounceY = f.kind === "spring" ? (f.springBounce || 0) * 4 : 0;
+      const bounceY = (f.kind === "spring" ? (f.springBounce || 0) * 4 : 0) + (f.landDip || 0);
       const fx = f.x + shakeX;
       const fy = y + bounceY;
 
@@ -483,6 +483,57 @@ export class Renderer {
     drawTrailParticles(this.ctx, trail, trailId, camY, alpha);
   }
 
+  /** Genişleyen şok dalgası / halka efektleri. */
+  shockwaves(shockwaves, camY) {
+    if (!shockwaves) return;
+    const c = this.ctx;
+    c.save();
+    shockwaves.forEach((s) => {
+      c.globalAlpha = Math.max(0, s.life * 0.72);
+      c.strokeStyle = s.color;
+      c.lineWidth = s.lineW * (0.4 + s.life * 0.6);
+      c.beginPath();
+      c.ellipse(s.x, s.y - camY, s.r, s.r * s.scaleY, 0, 0, Math.PI * 2);
+      c.stroke();
+    });
+    c.restore();
+  }
+
+  /** Yüksek aksiyon anlarında oyuncunun arkasında kalan hayalet silüetler. */
+  afterimages(afterimages, camY) {
+    if (!afterimages) return;
+    const c = this.ctx;
+    c.save();
+    afterimages.forEach((g) => {
+      const bw = 22 / g.squash;
+      const bh = 30 * g.squash;
+      c.save();
+      c.translate(g.x, g.y - camY);
+      c.scale(g.face, 1);
+      if (g.spin) c.rotate(g.spin);
+      c.globalAlpha = Math.max(0, g.life * 0.24);
+      c.fillStyle = g.color;
+      roundRect(c, -bw * 0.36, -bh * 0.1, bw * 0.72, bh * 0.52, 4);
+      c.fill();
+      c.beginPath();
+      c.arc(0, -bh * 0.32, bw * 0.48, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    });
+    c.restore();
+  }
+
+  /** Rekor veya bölge geçişinde kısa, yumuşak ışık parlaması. */
+  screenFlash(flash) {
+    if (!flash || flash.alpha <= 0.005) return;
+    const c = this.ctx;
+    c.save();
+    c.globalAlpha = flash.alpha;
+    c.fillStyle = flash.color;
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  }
+
   /**
    * Oyuncunun altındaki en yakın kata gerçek zamanlı iniş gölgesi düşürür.
    * Hem 3D derinlik katar hem de havadayken tam nereye ineceğini görmeyi kolaylaştırır.
@@ -526,8 +577,12 @@ export class Renderer {
       this.playerDropShadow(p, opts.tower, camY, alpha);
     }
     const x = p.renderX(alpha);
-    const y = p.renderY(alpha) - camY;
-    const sq = p.squash;
+    // Koşuda hafif dikey sekme + dururken sakin nefes alma animasyonu
+    const isRunning = p.onGround && Math.abs(p.vx) > 0.35;
+    const walkBob = isRunning ? -Math.abs(Math.sin(p.runPhase)) * 2.2 : 0;
+    const breath = p.onGround && !isRunning ? Math.sin(performance.now() / 420) * 0.028 : 0;
+    const y = p.renderY(alpha) - camY + walkBob;
+    const sq = p.squash + breath;
     const bw = p.w / sq;
     const bh = p.h * sq;
 
@@ -549,12 +604,16 @@ export class Renderer {
     }
 
     c.scale(p.face, 1);
-    // Koşarken yatay hıza orantılı hafif öne eğilme
-    const tilt = Math.min(0.2, Math.abs(p.vx) * 0.02);
-    if (tilt > 0.01) c.rotate(tilt);
+    // Havada takla varsa 360° dön; yoksa yatay hıza orantılı hafif öne eğilme
+    if ((p.spinAngle || 0) > 0) {
+      c.rotate(p.spinAngle);
+    } else {
+      const tilt = Math.min(0.2, Math.abs(p.vx) * 0.02);
+      if (tilt > 0.01) c.rotate(tilt);
+    }
 
     const look = p.look || { body: "#e8543f", skin: "#f5c9a0", hat: "#2f6f8f", hatStyle: "cap" };
-    const run = p.onGround ? Math.sin(p.runPhase) * 4 : -3;
+    const run = p.onGround ? Math.sin(p.runPhase) * 4.5 : -3;
     const mood =
       opts.mood ||
       (p.vy > 11 && !p.diving
@@ -571,6 +630,9 @@ export class Renderer {
       phase: p.runPhase,
       mood,
       overdrive,
+      vy: p.vy,
+      onGround: p.onGround,
+      diving: p.diving,
       showShadow: !opts.tower, // gerçek zamanlı zemin gölgesi çizildiyse ikiz gölge olmasın
     });
 

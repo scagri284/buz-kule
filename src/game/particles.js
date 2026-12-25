@@ -167,3 +167,102 @@ export class TrailParticles {
     for (const p of this.pool) if (p.alive) fn(p);
   }
 }
+
+/**
+ * Genişleyen şok dalgası / halka efektleri (iniş, yaylı fırlatma, coin, duvar sekmesi).
+ * Sabit havuzda tutulur, çalışma anında yeni nesne ayırmaz.
+ */
+const MAX_RINGS = 24;
+
+export class Shockwaves {
+  constructor() {
+    this.pool = new Array(MAX_RINGS);
+    for (let i = 0; i < MAX_RINGS; i++) {
+      this.pool[i] = {
+        x: 0, y: 0, r: 0, maxR: 20, scaleY: 1,
+        color: "#a8e5f0", lineW: 2, life: 0, decay: 0.06, alive: false,
+      };
+    }
+    this.cursor = 0;
+  }
+
+  clear() {
+    for (const s of this.pool) s.alive = false;
+  }
+
+  spawn(x, y, color, opts = {}) {
+    const s = this.pool[this.cursor];
+    this.cursor = (this.cursor + 1) % MAX_RINGS;
+    s.x = x;
+    s.y = y;
+    s.r = opts.startR ?? 4;
+    s.maxR = opts.maxR ?? 28;
+    s.scaleY = opts.scaleY ?? 1;
+    s.color = color;
+    s.lineW = opts.lineW ?? 2.2;
+    s.life = 1;
+    s.decay = opts.decay ?? 0.065;
+    s.alive = true;
+  }
+
+  update() {
+    for (const s of this.pool) {
+      if (!s.alive) continue;
+      s.life -= s.decay;
+      s.r += (s.maxR - s.r) * 0.24;
+      if (s.life <= 0) s.alive = false;
+    }
+  }
+
+  forEach(fn) {
+    for (const s of this.pool) if (s.alive) fn(s);
+  }
+}
+
+/**
+ * Yüksek hız / Buz Dalışı / Yaylı fırlatma / Duvar Zinciri sırasında
+ * oyuncunun arkasında süzülen yarı saydam hayalet izler (afterimage).
+ */
+const MAX_GHOSTS = 10;
+
+export class Afterimages {
+  constructor() {
+    this.pool = new Array(MAX_GHOSTS);
+    for (let i = 0; i < MAX_GHOSTS; i++) {
+      this.pool[i] = {
+        x: 0, y: 0, face: 1, squash: 1, spin: 0,
+        color: "#a8e5f0", life: 0, alive: false,
+      };
+    }
+    this.cursor = 0;
+  }
+
+  clear() {
+    for (const g of this.pool) g.alive = false;
+  }
+
+  spawn(player, color = "#a8e5f0") {
+    const g = this.pool[this.cursor];
+    this.cursor = (this.cursor + 1) % MAX_GHOSTS;
+    g.x = player.x;
+    g.y = player.y;
+    g.face = player.face;
+    g.squash = player.squash;
+    g.spin = player.spinAngle || 0;
+    g.color = color;
+    g.life = 1;
+    g.alive = true;
+  }
+
+  update() {
+    for (const g of this.pool) {
+      if (!g.alive) continue;
+      g.life -= 0.1;
+      if (g.life <= 0) g.alive = false;
+    }
+  }
+
+  forEach(fn) {
+    for (const g of this.pool) if (g.alive) fn(g);
+  }
+}

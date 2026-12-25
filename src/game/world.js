@@ -6,7 +6,7 @@ import {
 import { Player } from "./player.js";
 import { Tower, seedFromDate } from "./tower.js";
 import { Combo } from "./combo.js";
-import { Particles, Popups, SpeedLines, TrailParticles } from "./particles.js";
+import { Particles, Popups, SpeedLines, TrailParticles, Shockwaves, Afterimages } from "./particles.js";
 import { Tutorial } from "./tutorial.js";
 import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
 import { today } from "./achievements.js";
@@ -41,6 +41,8 @@ export class World {
     this.popups = new Popups();
     this.speedLines = new SpeedLines();
     this.trail = new TrailParticles();
+    this.shockwaves = new Shockwaves();
+    this.afterimages = new Afterimages();
     this.on = handlers;
     this.state = STATE.MENU;
     this.character = getCharacter(DEFAULT_CHARACTER);
@@ -76,6 +78,9 @@ export class World {
     this.popups.clear();
     this.speedLines.clear();
     this.trail.clear();
+    this.shockwaves.clear();
+    this.afterimages.clear();
+    this.flash = { color: "#a8e5f0", alpha: 0 };
 
     this.camY = GROUND_Y - H + 80;
     this.scrollSpeed = 0;
@@ -246,6 +251,12 @@ export class World {
     if (ev.jumped !== null) {
       const pColor = ev.dropBoosted ? "#ffd98a" : this.theme.ice[1];
       this.particles.burst(this.player.x, this.player.y + this.player.h / 2, pColor, 4 + Math.round(ev.jumped * 8));
+      if (ev.jumped > 0.65 || ev.dropBoosted) {
+        this.shockwaves.spawn(this.player.x, this.player.y + this.player.h / 2, pColor, {
+          maxR: ev.dropBoosted ? 36 : 26,
+          scaleY: 0.36,
+        });
+      }
       if (ev.jumped > 0.55) this.tutorialBigJump = true;
       if (ev.dropBoosted) this.popups.add("DALIŞ ZIPLAMASI!", "#ffd98a", false);
       this.on.jump?.(ev.jumped);
@@ -253,11 +264,17 @@ export class World {
     if (ev.dived) {
       this.questMetrics.dives++;
       this.particles.burst(this.player.x, this.player.y, "#a8e5f0", 7);
+      this.shockwaves.spawn(this.player.x, this.player.y, "#cdf2fa", { maxR: 22, lineW: 1.8 });
       this.on.dive?.();
     }
     if (ev.diveLanded) {
       this.shake = Math.max(this.shake, 3.8);
       this.particles.burst(this.player.x, this.player.y + this.player.h / 2, "#cdf2fa", 10);
+      this.shockwaves.spawn(this.player.x, this.player.y + this.player.h / 2, "#cdf2fa", {
+        maxR: 38,
+        scaleY: 0.32,
+        lineW: 2.6,
+      });
     }
     if (ev.wallHit !== null) {
       const overdrive = (ev.wallChain || 0) >= 2;
@@ -267,6 +284,12 @@ export class World {
         this.player.y,
         overdrive ? "#ffd700" : this.theme.ice[2],
         overdrive ? 12 : 5
+      );
+      this.shockwaves.spawn(
+        this.player.x,
+        this.player.y,
+        overdrive ? "#ffd700" : this.theme.ice[1],
+        { maxR: overdrive ? 34 : 20, scaleY: 1.25 }
       );
       if (overdrive) {
         this.questMetrics.wallChains++;
@@ -281,6 +304,7 @@ export class World {
       this.questMetrics.springs++;
       this.shake = Math.max(this.shake, 4.5);
       this.particles.burst(this.player.x, ev.springHit.y, "#ffd966", 14);
+      this.shockwaves.spawn(this.player.x, ev.springHit.y, "#ffd966", { maxR: 42, scaleY: 0.4, lineW: 2.6 });
       this.popups.add("YAYLI!", "#ffd966", false);
       this.on.spring?.();
     }
@@ -299,10 +323,12 @@ export class World {
       if (isGold) {
         this.goldsCollected++;
         this.particles.burst(hit.x, hit.y, "#ffd700", 11);
+        this.shockwaves.spawn(hit.x, hit.y, "#ffd700", { maxR: 26, lineW: 2 });
         this.popups.add("+" + reward + " ALTIN", "#ffd700", false);
       } else {
         this.coinsCollected++;
         this.particles.burst(hit.x, hit.y, "#a8e5f0", 7);
+        this.shockwaves.spawn(hit.x, hit.y, "#a8e5f0", { maxR: 20, lineW: 1.6 });
         this.popups.add("+" + reward + " COİN", "#a8e5f0", false);
       }
       this.on.pickup?.(hit.type, reward);
@@ -342,6 +368,21 @@ export class World {
         this.player.y + (Math.random() - 0.5) * 26,
         -this.player.face
       );
+    }
+
+    // --- hareket hayalet izi (Buz Dalışı, Yaylı fırlatma veya Duvar Zinciri) ---
+    const highAction =
+      this.player.diving ||
+      this.player.vy < -15 ||
+      ((this.player.wallChain || 0) >= 2 && (this.player.wallChainTimer || 0) > 0);
+    if (highAction && this.frames % 3 === 0) {
+      const ghostCol =
+        (this.player.wallChain || 0) >= 2
+          ? "#ffd98a"
+          : this.player.diving
+            ? "#cdf2fa"
+            : this.theme.ice[1];
+      this.afterimages.spawn(this.player, ghostCol);
     }
 
     // --- kozmetik izi: hareket ederken oyuncunun arkasında hafif parçacık bırakır ---
@@ -396,8 +437,10 @@ export class World {
       // Canlı rekor çizgisi geçildiği an kutlama patlaması
       if (this.recordFloor > 0 && !this.recordBroken && this.maxFloor > this.recordFloor) {
         this.recordBroken = true;
+        this.flash = { color: "#ffd700", alpha: 0.24 };
         this.particles.burst(this.player.x, this.player.y, "#ffd700", 16);
         this.particles.burst(this.player.x, this.player.y, "#a8e5f0", 10);
+        this.shockwaves.spawn(this.player.x, this.player.y, "#ffd700", { maxR: 54, lineW: 2.8 });
         this.popups.add(
           this.mode === "daily" ? "GÜNÜN REKORU!" : "YENİ REKOR!",
           "#ffd700",
@@ -410,6 +453,7 @@ export class World {
       if (th.name !== this.themeName) {
         this.themeName = th.name;
         this.theme = th;
+        this.flash = { color: th.ice[1], alpha: 0.22 };
         this.popups.add(th.name.toUpperCase() + " KATI", th.ice[1], true);
         this.on.themeChange?.(th);
       }
@@ -423,6 +467,10 @@ export class World {
     this.popups.update();
     this.speedLines.update();
     this.trail.update();
+    this.shockwaves.update();
+    this.afterimages.update();
+    if (this.flash.alpha > 0.005) this.flash.alpha *= 0.88;
+    else this.flash.alpha = 0;
     this.shake *= 0.86;
   }
 }

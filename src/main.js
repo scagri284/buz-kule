@@ -861,7 +861,9 @@ function render(alpha) {
   }
   renderer.trail(world.trail, world.cosmetics.trail, world.camY, alpha);
   renderer.floors(world.tower, world.theme, world.camY);
+  renderer.shockwaves(world.shockwaves, world.camY);
   renderer.speedLines(world.speedLines, world.camY);
+  renderer.afterimages(world.afterimages, world.camY);
   renderer.particles(world.particles, world.camY, alpha);
   if (world.state !== STATE.DEAD) {
     renderer.player(world.player, world.camY, alpha, world.cosmetics, {
@@ -871,6 +873,7 @@ function render(alpha) {
     });
   }
   renderer.dangerBand();
+  renderer.screenFlash(world.flash);
   renderer.popups(world.popups);
 
   regions = [];

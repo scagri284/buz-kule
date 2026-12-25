@@ -47,14 +47,15 @@ function drawBaseHat(c, look, bw, bh) {
 }
 
 /** Kostüm arka katmanı (pelerin veya kâşif sırt çantası — gövdenin arkasında kalır). */
-function drawCostumeBack(c, costumeId, bw, bh, phase) {
+function drawCostumeBack(c, costumeId, bw, bh, phase, vy = 0) {
   if (costumeId === "buz-sovalyesi") {
-    const wave = Math.sin(phase * 0.8) * 2.2;
+    const wave = Math.sin(phase * 0.9) * 2.5;
+    const airPull = Math.max(-7, Math.min(7, -vy * 0.38)); // yükselişte aşağı, dalışta yukarı savrulur
     c.fillStyle = "#184e77";
     c.beginPath();
     c.moveTo(-bw * 0.28, -bh * 0.08);
-    c.lineTo(-bw * 0.68 - wave, bh * 0.36);
-    c.lineTo(-bw * 0.25, bh * 0.42);
+    c.lineTo(-bw * 0.72 - wave, bh * 0.36 + airPull);
+    c.lineTo(-bw * 0.25, bh * 0.42 + airPull * 0.5);
     c.closePath();
     c.fill();
     c.strokeStyle = "#90e0ef";
@@ -161,10 +162,11 @@ function drawCostumeHeadgear(c, costumeId, bw, bh) {
 }
 
 /** Şapka/aksesuar katmanı (bütün karakterlerde ve kostümlerde çalışır). */
-function drawAccessory(c, accessoryId, bw, bh, phase) {
+function drawAccessory(c, accessoryId, bw, bh, phase, vy = 0) {
   if (accessoryId === "kirmizi-atki") {
-    // Boyun sarımı + rüzgârda savrulan kuyruk
-    const wave = Math.sin(phase) * 2.2;
+    // Boyun sarımı + dikey hıza tepki veren dalgalanan atkı kuyruğu
+    const wave = Math.sin(phase * 1.1) * 2.6;
+    const airPull = Math.max(-8, Math.min(8, -vy * 0.42));
     c.fillStyle = "#e63946";
     rr(c, -bw * 0.46, -bh * 0.16, bw * 0.92, 6, 3);
     c.fill();
@@ -176,8 +178,8 @@ function drawAccessory(c, accessoryId, bw, bh, phase) {
     c.fillStyle = "#d62828";
     c.beginPath();
     c.moveTo(-bw * 0.34, -bh * 0.12);
-    c.lineTo(-bw * 0.85, -bh * 0.04 + wave);
-    c.lineTo(-bw * 0.76, bh * 0.12 + wave);
+    c.lineTo(-bw * 0.9, -bh * 0.04 + wave + airPull);
+    c.lineTo(-bw * 0.78, bh * 0.13 + wave + airPull);
     c.lineTo(-bw * 0.28, -bh * 0.02);
     c.closePath();
     c.fill();
@@ -267,7 +269,16 @@ export function drawCharacterVisual(
   bh = 30,
   opts = {}
 ) {
-  const { run = 0, phase = 0, showShadow = true, mood = "normal", overdrive = false } = opts;
+  const {
+    run = 0,
+    phase = 0,
+    showShadow = true,
+    mood = "normal",
+    overdrive = false,
+    vy = 0,
+    onGround = true,
+    diving = false,
+  } = opts;
   const costumeId = cosmetics?.costume || null;
   const accessoryId = cosmetics?.accessory || null;
   const replacesHat = accessoryId === "yesil-bere" || accessoryId === "penguen-sapkasi";
@@ -287,18 +298,52 @@ export function drawCharacterVisual(
     c.fill();
   }
 
-  // Arka katman (pelerin / sırt çantası)
-  drawCostumeBack(c, costumeId, bw, bh, phase);
+  // Arka katman (pelerin / sırt çantası — hıza göre dalgalanır)
+  drawCostumeBack(c, costumeId, bw, bh, phase, vy);
 
-  // Bacaklar
+  // Kol rengi (kostüme veya karaktere uyumlu)
+  const armCol =
+    costumeId === "buz-sovalyesi"
+      ? "#5fc8de"
+      : costumeId === "altin-kasif"
+        ? "#e09f3e"
+        : look.body;
+
+  // Arka kol (koşuda ters salınır, zıplamada havaya kalkar, dalışta toplanır)
+  const armY = diving ? bh * 0.14 : !onGround ? (vy < 0 ? -bh * 0.28 : -bh * 0.18) : bh * 0.16;
+  const backArmX = diving ? -bw * 0.24 : !onGround ? -bw * 0.44 : -bw * 0.34 - run * 0.7;
+  const frontArmX = diving ? bw * 0.24 : !onGround ? bw * 0.48 : bw * 0.34 + run * 0.7;
+
+  c.strokeStyle = armCol;
+  c.lineWidth = 3.2;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(-bw * 0.18, bh * 0.02);
+  c.lineTo(backArmX, armY);
+  c.stroke();
+
+  // Bacaklar (yerde koşu adımı, zıplamada toplu poz, dalışta birleşik)
   c.strokeStyle = costumeId === "buz-sovalyesi" ? "#3b82a6" : costumeId === "altin-kasif" ? "#7c4712" : "#2b4b63";
   c.lineWidth = 4;
   c.lineCap = "round";
   c.beginPath();
-  c.moveTo(-3, bh / 2 - 8);
-  c.lineTo(-3 + run, bh / 2);
-  c.moveTo(3, bh / 2 - 8);
-  c.lineTo(3 - run, bh / 2);
+  if (diving) {
+    c.moveTo(-2, bh / 2 - 8);
+    c.lineTo(-1.5, bh / 2 + 1);
+    c.moveTo(2, bh / 2 - 8);
+    c.lineTo(1.5, bh / 2 + 1);
+  } else if (!onGround) {
+    const tuck = vy < 0 ? -2.5 : 1.5;
+    c.moveTo(-3, bh / 2 - 8);
+    c.lineTo(-6, bh / 2 + tuck);
+    c.moveTo(3, bh / 2 - 8);
+    c.lineTo(5, bh / 2 - 1);
+  } else {
+    c.moveTo(-3, bh / 2 - 8);
+    c.lineTo(-3 + run, bh / 2);
+    c.moveTo(3, bh / 2 - 8);
+    c.lineTo(3 - run, bh / 2);
+  }
   c.stroke();
 
   // Gövde (kostüm veya normal) + hafif 3D hacim gölgesi
@@ -308,6 +353,19 @@ export function drawCharacterVisual(
   c.fill();
   c.fillStyle = "rgba(255,255,255,0.14)";
   c.fillRect(-bw * 0.28, -bh * 0.08, bw * 0.24, bh * 0.32);
+
+  // Ön kol + minik el
+  c.strokeStyle = armCol;
+  c.lineWidth = 3.2;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(bw * 0.16, bh * 0.02);
+  c.lineTo(frontArmX, armY);
+  c.stroke();
+  c.fillStyle = look.skin;
+  c.beginPath();
+  c.arc(frontArmX, armY, 1.9, 0, Math.PI * 2);
+  c.fill();
 
   // Kafa + üst parlama / alt gölge hacmi
   c.fillStyle = look.skin;
@@ -376,8 +434,8 @@ export function drawCharacterVisual(
     }
   }
 
-  // Aksesuar en üstte çizilir
-  if (accessoryId) drawAccessory(c, accessoryId, bw, bh, phase);
+  // Aksesuar en üstte çizilir (atkı dikey hıza göre dalgalanır)
+  if (accessoryId) drawAccessory(c, accessoryId, bw, bh, phase, vy);
 }
 
 /* ---------- İz çizimi (platformları kapatmayacak kadar hafif) ---------- */

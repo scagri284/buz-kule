@@ -133,6 +133,7 @@ function makeFloor(n, prevFloor = null, rng = Math.random) {
     crackTimer: SPECIAL_FLOORS.crackFrames,
     broken: false,
     springBounce: 0,
+    landDip: 0, // inişte hafif esneme animasyonu
     pickup: makePickup(n, x, w, y, rng),
   };
 }
@@ -208,6 +209,8 @@ export class Tower {
       f.prevX = f.x;
       if (f.springBounce > 0.01) f.springBounce *= 0.82;
       else f.springBounce = 0;
+      if (f.landDip > 0.05) f.landDip *= 0.76;
+      else f.landDip = 0;
 
       if (f.kind === "moving" && f.mvx !== 0) {
         f.x += f.mvx;

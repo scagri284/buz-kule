@@ -73,6 +73,8 @@ export class Player {
     this.diving = false; // havada hızlı iniş (Buz Dalışı) aktif mi
     this.dropBoostTimer = 0; // dalış inişinden sonra yaylanma bonusu penceresi
     this.groundFloor = null; // üzerinde durulan kat (kayar kat taşıması için)
+    this.spinAngle = 0;      // yüksek zıplama / yaylı fırlatmada 360° takla açısı (radyan)
+    this.spinSpeed = 0;      // takla dönüş hızı
   }
 
   /** 0..1 — yerde ulaşılabilir azami hıza oranla. Gösterge ve efekt şiddeti. */
@@ -129,6 +131,14 @@ export class Player {
       this.squash = 0.72;
       this.jumpCount++;
       this.jumpBuffer = 0; // kullanıldığı anda temizle ki ikinci kez zıplamasın
+      // Yüksek hızda veya dalış bonuslu zıplamada şık 360° havada takla başlat
+      if (power > 0.72 || dropBoost > 1) {
+        this.spinAngle = 0.01;
+        this.spinSpeed = (Math.PI * 2) / 22;
+      } else {
+        this.spinAngle = 0;
+        this.spinSpeed = 0;
+      }
       if (dropBoost > 1) {
         this.dropBoostTimer = 0;
         events.dropBoosted = true;
@@ -139,6 +149,8 @@ export class Player {
     // --- Buz Dalışı: havada aşağı basınca dikey hızla nokta inişi yap ---
     if (!this.onGround && input.downEdge && !this.diving) {
       this.diving = true;
+      this.spinAngle = 0;
+      this.spinSpeed = 0;
       this.vy = Math.max(this.vy, DROP_SPEED);
       this.vx *= 0.45; // savrulmayı kesip alttaki kata nişan al
       this.squash = 0.68;
@@ -224,6 +236,8 @@ export class Player {
           this.jumpBuffer = 0;
           this.jumpFrom = f.n;
           this.squash = 0.64;
+          this.spinAngle = 0.01;
+          this.spinSpeed = (Math.PI * 2) / 20; // yaylı fırlatmada canlı takla
           f.springBounce = 1;
           events.springHit = f;
         } else {
@@ -231,7 +245,11 @@ export class Player {
           this.onGround = true;
           this.groundFloor = f;
           this.coyote = COYOTE_FRAMES;
+          this.spinAngle = 0;
+          this.spinSpeed = 0;
           this.squash = wasDiving ? 1.48 : 1.35;
+          // Kat iniş ağırlığıyla hafifçe esnesin
+          f.landDip = Math.min(4.5, 1.4 + Math.abs(impactVy) * 0.22);
           if (wasDiving) {
             // Dalış sonrası hemen zıplanırsa yaylanma bonusu verir
             this.dropBoostTimer = DROP_BOOST_WINDOW;
@@ -261,8 +279,15 @@ export class Player {
 
     // --- görsel yumuşatma ---
     this.squash += (1 - this.squash) * 0.22;
+    if (this.spinSpeed > 0 && !this.onGround) {
+      this.spinAngle += this.spinSpeed;
+      if (this.spinAngle >= Math.PI * 2) {
+        this.spinAngle = 0;
+        this.spinSpeed = 0;
+      }
+    }
     if (this.onGround && (input.left || input.right)) {
-      this.runPhase += Math.abs(this.vx) * 0.09;
+      this.runPhase += Math.abs(this.vx) * 0.11;
     }
   }
 

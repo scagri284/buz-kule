@@ -1266,3 +1266,32 @@ test("günlük 3 mini görev ilerler, tamamlanınca kristali yalnızca bir kez �
   assert.equal(res2.questCrystals, 0);
   assert.equal(store.crystals(), expectedReward);
 });
+
+test("animasyon durumları: yüksek zıplamada takla, inişte kat esnemesi ve şok dalgası çalışır", () => {
+  const world = new World({});
+  world.input = { ...noInput };
+  world.start(false);
+
+  // Yüksek hızla zıplayınca takla (spin) başlamalı ve şok dalgası üretilmeli
+  world.player.vx = world.player.groundTerminal;
+  world.input.jumpEdge = true;
+  world.update();
+  assert.ok(world.player.spinAngle > 0, "yüksek hızda zıplamada 360° takla başlamalı");
+
+  let ringCount = 0;
+  world.shockwaves.forEach(() => ringCount++);
+  assert.ok(ringCount > 0, "yüksek zıplamada şok dalgası halkası oluşmalı");
+
+  // Kat inişinde landDip esnemesi tetiklenip zamanla sıfırlanmalı
+  const f1 = world.tower.floors[1];
+  f1.kind = "normal";
+  world.player.onGround = false;
+  world.player.x = f1.x + f1.w / 2;
+  world.player.y = f1.y - world.player.h / 2 - 2;
+  world.player.vy = 6;
+  world.input.jumpEdge = false;
+  world.update();
+  assert.ok(f1.landDip > 1, `inişte platform hafif esnemeli: ${f1.landDip}`);
+  for (let i = 0; i < 30; i++) world.tower.update();
+  assert.equal(f1.landDip, 0, "platform esnemesi yumuşakça sıfırlanmalı");
+});
