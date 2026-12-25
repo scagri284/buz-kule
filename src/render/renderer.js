@@ -803,8 +803,8 @@ export class Renderer {
   }
 
   /**
-   * Alttan yükselen görsel Buz Fırtınası / Çığ dalgası.
-   * Sıcak Fener toplandığında çığ aşağı çekilir ve kenar sıcak kehribar parlar.
+   * Alttan yükselen dokulu ve gölgeli Buz Tabakası / Çığ dalgası.
+   * Sıcak Fener toplandığında aşağı çekilir ve kenarı sıcak kehribar parlar.
    */
   dangerBand(scrollSpeed = 0, stormPushTimer = 0) {
     const c = this.ctx;
@@ -812,52 +812,109 @@ export class Renderer {
     const active = scrollSpeed > 0.05;
     const pushed = stormPushTimer > 0;
 
-    // Fırtına yüksekliği: sakin/itilmişken alçak, aktifken yükselen köpüklü çığ
-    const waveH = pushed ? 24 : active ? Math.min(62, 36 + scrollSpeed * 14) : 22;
+    // Fırtına yüksekliği: sakin/itilmişken alçak, aktifken yükselen buzul kütlesi
+    const waveH = pushed ? 22 : active ? Math.min(64, 38 + scrollSpeed * 14) : 18;
     const topY = H - waveH;
 
-    c.save();
-    // Arka sis katmanı
-    const g = c.createLinearGradient(0, topY - 26, 0, H);
-    if (pushed) {
-      g.addColorStop(0, "rgba(255,179,71,0)");
-      g.addColorStop(1, "rgba(255,159,28,0.22)");
-    } else if (active) {
-      g.addColorStop(0, "rgba(126,220,255,0)");
-      g.addColorStop(0.55, "rgba(168,229,240,0.22)");
-      g.addColorStop(1, "rgba(235,248,255,0.58)");
-    } else {
-      g.addColorStop(0, "rgba(168,229,240,0)");
-      g.addColorStop(1, "rgba(168,229,240,0.14)");
-    }
-    c.fillStyle = g;
-    c.fillRect(0, topY - 26, W, waveH + 26);
-
-    // Yuvarlanan çığ/kar bulut tepeleri (yalnızca fırtına aktifken belirgin)
-    if (active && !pushed) {
-      for (let layer = 0; layer < 2; layer++) {
-        c.beginPath();
-        c.moveTo(0, H);
-        const step = 28;
-        const speed = layer === 0 ? 3.2 : -2.1;
-        const amp = layer === 0 ? 7 : 5;
-        const base = topY + layer * 10;
-        for (let x = 0; x <= W + step; x += step) {
-          const y = base + Math.sin(x * 0.045 + now * speed + layer * 2) * amp;
-          c.lineTo(x, y);
-        }
-        c.lineTo(W, H);
-        c.closePath();
-        c.fillStyle = layer === 0 ? "rgba(190,238,252,0.26)" : "rgba(255,255,255,0.34)";
-        c.fill();
+    // Sivri buzul sırtı yolu oluşturucu
+    const traceGlacier = (baseY, amp, freq, speed, phase) => {
+      c.beginPath();
+      c.moveTo(0, H);
+      const step = 20;
+      for (let x = 0; x <= W + step; x += step) {
+        const jagged =
+          Math.sin(x * freq + now * speed + phase) * amp +
+          Math.cos(x * freq * 2.3 - now * speed * 0.7 + phase) * (amp * 0.42);
+        c.lineTo(x, baseY + jagged);
       }
-      // En alt ince tehlike ışıltısı
-      const rim = c.createLinearGradient(0, H - 16, 0, H);
-      rim.addColorStop(0, "rgba(255,90,95,0)");
-      rim.addColorStop(1, "rgba(255,90,95,0.26)");
-      c.fillStyle = rim;
-      c.fillRect(0, H - 16, W, 16);
+      c.lineTo(W, H);
+      c.closePath();
+    };
+
+    c.save();
+
+    // 1) Buzul kütlesinin kule üzerine düşürdüğü derin üst gölge (derinlik hissi)
+    const castSh = c.createLinearGradient(0, topY - 34, 0, topY + 12);
+    castSh.addColorStop(0, "rgba(0,0,0,0)");
+    castSh.addColorStop(1, pushed ? "rgba(40,20,4,0.42)" : "rgba(2,10,20,0.58)");
+    c.fillStyle = castSh;
+    c.fillRect(0, topY - 34, W, 46);
+
+    // 2) Arka gölgeli buzul sırtı (koyu buzul mavisi + kayan kristal doku)
+    const backAmp = active && !pushed ? 7.5 : 3.2;
+    traceGlacier(topY - 2, backAmp, 0.038, 1.8, 0.4);
+    c.save();
+    c.fillStyle = pushed ? "rgba(74,46,24,0.72)" : "rgba(16,52,78,0.82)";
+    c.fill();
+    c.clip();
+    if (this.textures?.stormIcePattern) {
+      c.translate((now * 16) % 64, topY);
+      c.fillStyle = this.textures.stormIcePattern;
+      c.fillRect(-64, -20, W + 128, waveH + 40);
     }
+    c.restore();
+
+    // 3) Ön ana buz tabakası (gradyan + prosedürel buzul dokusu + alt derinlik gölgesi)
+    const frontAmp = active && !pushed ? 6.2 : 2.5;
+    traceGlacier(topY + 6, frontAmp, 0.048, -2.4, 2.1);
+    c.save();
+    const fg = c.createLinearGradient(0, topY, 0, H);
+    if (pushed) {
+      fg.addColorStop(0, "rgba(255,190,95,0.78)");
+      fg.addColorStop(0.45, "rgba(125,74,34,0.82)");
+      fg.addColorStop(1, "rgba(26,16,10,0.94)");
+    } else {
+      fg.addColorStop(0, "rgba(182,238,252,0.88)");
+      fg.addColorStop(0.38, "rgba(56,126,162,0.90)");
+      fg.addColorStop(1, "rgba(10,30,48,0.96)");
+    }
+    c.fillStyle = fg;
+    c.fill();
+
+    // Ön tabakayı kırpıp içine kayan kristal buzul dokusu + iç gölge ekle
+    c.clip();
+    if (this.textures?.stormIcePattern) {
+      c.save();
+      c.translate(((-now * 22) % 64 + 64) % 64, topY);
+      c.fillStyle = this.textures.stormIcePattern;
+      c.fillRect(-64, -20, W + 128, waveH + 40);
+      c.restore();
+    }
+
+    // Alt kenara doğru derin soğuk gölge (ve aktifken ince tehlike kızıllığı)
+    const botSh = c.createLinearGradient(0, topY + 12, 0, H);
+    botSh.addColorStop(0, "rgba(0,0,0,0)");
+    botSh.addColorStop(0.65, "rgba(0,8,18,0.38)");
+    botSh.addColorStop(1, active && !pushed ? "rgba(160,28,42,0.44)" : "rgba(0,6,14,0.55)");
+    c.fillStyle = botSh;
+    c.fillRect(0, topY, W, waveH + 12);
+    c.restore();
+
+    // 4) Buz tabakasının keskin üst ışık yansıması (specular rim)
+    c.beginPath();
+    const step = 20;
+    for (let x = 0; x <= W + step; x += step) {
+      const jagged =
+        Math.sin(x * 0.048 - now * 2.4 + 2.1) * frontAmp +
+        Math.cos(x * 0.048 * 2.3 + now * 1.68 + 2.1) * (frontAmp * 0.42);
+      const y = topY + 6 + jagged;
+      if (x === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.strokeStyle = pushed ? "rgba(255,232,165,0.85)" : "rgba(235,252,255,0.82)";
+    c.lineWidth = 2;
+    c.stroke();
+
+    // 5) Aktif çığ üstünden savrulan minik don/kar kıvılcımları
+    if (active && !pushed) {
+      c.fillStyle = "rgba(230,250,255,0.55)";
+      for (let i = 0; i < 10; i++) {
+        const sx = ((i * 43 + now * (32 + (i % 3) * 14)) % (W - 20)) + 10;
+        const sy = topY - 4 - Math.abs(Math.sin(now * 3.5 + i * 1.7)) * 14;
+        c.fillRect(sx, sy, 2.2, 2.2);
+      }
+    }
+
     c.restore();
   }
 
