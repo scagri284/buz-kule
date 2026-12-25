@@ -602,6 +602,16 @@ export class Renderer {
         }
       }
     }
+
+    // Buz Şahini'nin havaya bıraktığı altın yağmuru parçaları
+    if (tower.bonusDrops) {
+      for (const p of tower.bonusDrops) {
+        if (p.collected) continue;
+        const py = p.y - camY;
+        if (py < -40 || py > H + 40) continue;
+        drawPickup(c, p, camY);
+      }
+    }
   }
 
   speedLines(lines, camY) {
@@ -804,6 +814,21 @@ export class Renderer {
       c.stroke();
       c.fillStyle = "rgba(126,242,255,0.12)";
       c.fill();
+      c.restore();
+    }
+
+    // Buz Mıknatısı aktifse karakterin etrafında ince, dalgalanan çekim halkası
+    if (opts.magnetActive) {
+      const t = performance.now() / 260;
+      c.save();
+      c.translate(x, y);
+      c.strokeStyle = "rgba(212,179,255,0.62)";
+      c.lineWidth = 1.6;
+      c.setLineDash([5, 5]);
+      c.beginPath();
+      c.arc(0, 0, 26 + Math.sin(t) * 3, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
       c.restore();
     }
 
@@ -1064,6 +1089,122 @@ export class Renderer {
     rg.addColorStop(1, "rgba(0,0,0,0)");
     c.fillStyle = rg;
     c.fillRect(W - WALL - 36, 0, 36, H);
+    c.restore();
+  }
+
+  /** 20. kattan sonra çıkan, 8 sn altın çeken Buz Mıknatısı kristalleri. */
+  magnets(tower, camY) {
+    if (!tower?.magnets?.length) return;
+    const c = this.ctx;
+    const now = performance.now() / 240;
+
+    c.save();
+    for (const m of tower.magnets) {
+      if (m.collected) continue;
+      const bob = Math.sin(now + m.phase) * 3;
+      const x = m.x;
+      const y = m.y - camY + bob;
+      if (y < -40 || y > H + 40) continue;
+
+      const g = c.createRadialGradient(x, y, 2, x, y, 24);
+      g.addColorStop(0, "rgba(212,179,255,0.48)");
+      g.addColorStop(0.55, "rgba(255,209,102,0.18)");
+      g.addColorStop(1, "rgba(212,179,255,0)");
+      c.fillStyle = g;
+      c.beginPath();
+      c.arc(x, y, 24, 0, Math.PI * 2);
+      c.fill();
+
+      // U şekilli buz-altın mıknatıs gövdesi
+      c.strokeStyle = "#b98eff";
+      c.lineWidth = 4.2;
+      c.lineCap = "round";
+      c.beginPath();
+      c.arc(x, y - 1, 7.5, Math.PI, 0, true);
+      c.stroke();
+
+      // Üst altın mıknatıs kutupları
+      c.fillStyle = "#ffd166";
+      c.fillRect(x - 9.8, y - 8, 4.6, 5.5);
+      c.fillRect(x + 5.2, y - 8, 4.6, 5.5);
+      c.fillStyle = "#ffffff";
+      c.fillRect(x - 9.2, y - 8, 3.2, 1.8);
+      c.fillRect(x + 5.8, y - 8, 3.2, 1.8);
+    }
+    c.restore();
+  }
+
+  /** Her 75. katta üstten süzülüp altın yağmuru bırakan Buz Şahini. */
+  falcon(falcon, camY) {
+    if (!falcon) return;
+    const c = this.ctx;
+    const x = falcon.x;
+    const y = falcon.y - camY;
+    const flap = Math.sin(falcon.wing * 2.2) * 14;
+
+    c.save();
+    c.translate(x, y);
+    c.scale(falcon.dir, 1);
+
+    // Sıcak altın-buz ışık halesi
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, 38);
+    g.addColorStop(0, "rgba(255,224,130,0.40)");
+    g.addColorStop(0.6, "rgba(126,242,255,0.16)");
+    g.addColorStop(1, "rgba(126,242,255,0)");
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, 38, 0, Math.PI * 2);
+    c.fill();
+
+    // Arka kanat
+    c.fillStyle = "#8fd9e8";
+    c.beginPath();
+    c.moveTo(-4, -2);
+    c.quadraticCurveTo(-18, -16 - flap * 0.6, -28, -4 - flap * 0.5);
+    c.lineTo(-10, 4);
+    c.closePath();
+    c.fill();
+
+    // Gövde
+    c.fillStyle = "#eaf9ff";
+    c.beginPath();
+    c.ellipse(0, 0, 15, 6.5, -0.08, 0, Math.PI * 2);
+    c.fill();
+
+    // Kuyruk tüyleri
+    c.fillStyle = "#5fc8de";
+    c.beginPath();
+    c.moveTo(-12, 0);
+    c.lineTo(-24, -4);
+    c.lineTo(-22, 5);
+    c.closePath();
+    c.fill();
+
+    // Ön büyük kanat (çırpma animasyonlu)
+    c.fillStyle = "#cdf2fa";
+    c.beginPath();
+    c.moveTo(2, -1);
+    c.quadraticCurveTo(-8, -22 + flap, -22, -10 + flap);
+    c.lineTo(-6, 4);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = "#ffd166";
+    c.lineWidth = 1.4;
+    c.stroke();
+
+    // Altın gaga ve göz
+    c.fillStyle = "#ffb347";
+    c.beginPath();
+    c.moveTo(13, -2);
+    c.lineTo(20, 0.5);
+    c.lineTo(13, 3);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#102438";
+    c.beginPath();
+    c.arc(10, -1.5, 1.5, 0, Math.PI * 2);
+    c.fill();
+
     c.restore();
   }
 

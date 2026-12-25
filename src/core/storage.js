@@ -6,6 +6,8 @@ import {
   dailyAdLimitFor,
   AD_LIMITS,
   SHOP_PRICES,
+  CLIMBER_RANKS,
+  rankForFloors,
 } from "../game/economy.js";
 import { today, updateStreak, evaluate as evalAchievements } from "../game/achievements.js";
 import { getCosmetic, SLOTS } from "../game/cosmetics.js";
@@ -526,6 +528,23 @@ export function finalizeRun(runOverride = null) {
     grant = { ...grant, balance: crystals(), questCrystals: questRes.questCrystals };
   }
 
+  // Yeni Tırmanıcı Rütbesine çıkıldıysa tek seferlik prestij kristal ödülünü öde
+  const newRanks = [];
+  let rankCrystals = 0;
+  for (const r of CLIMBER_RANKS) {
+    if (r.reward <= 0) continue;
+    if (before.totalFloors < r.minFloors && cache.stats.totalFloors >= r.minFloors) {
+      const rg = addCrystals(r.reward, "rank:" + r.id);
+      if (rg.granted) {
+        rankCrystals += rg.added;
+        newRanks.push(r);
+      }
+    }
+  }
+  if (rankCrystals > 0) {
+    grant = { ...grant, balance: crystals(), rankCrystals };
+  }
+
   cache.pendingRun = null;
   save();
 
@@ -534,14 +553,22 @@ export function finalizeRun(runOverride = null) {
     lastRun,
     grant,
     questCrystals: questRes.questCrystals,
+    rankCrystals,
+    newRanks,
     completedQuests: questRes.completed,
     unlocks: [
       ...chars.map((c) => c.name),
       ...fresh.map((a) => a.name),
+      ...newRanks.map((r) => `Rütbe: ${r.name} (+${r.reward}◆)`),
       ...questRes.completed.map((q) => `${q.name} (+${q.reward}◆)`),
     ],
     run,
   };
+}
+
+/** Oyuncunun mevcut Tırmanıcı Rütbesini döndürür. */
+export function currentRank() {
+  return rankForFloors(cache.stats.totalFloors);
 }
 
 /**

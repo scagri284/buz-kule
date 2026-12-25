@@ -37,6 +37,7 @@ export function buildCard({
   cosmetics = null,
   mode = "classic",
   dailyDate = null,
+  rank = null,
 }) {
   const cv = document.createElement("canvas");
   cv.width = CARD_W;
@@ -120,9 +121,10 @@ export function buildCard({
   c.fillStyle = "#ffffff";
   c.font = "700 64px 'Barlow Condensed', 'Arial Narrow', sans-serif";
   c.fillText(character.name, CARD_W / 2 - 140, boxY + 95);
-  c.fillStyle = theme.ice[2];
-  c.font = "600 38px 'Barlow Condensed', 'Arial Narrow', sans-serif";
-  c.fillText(character.tag.toUpperCase(), CARD_W / 2 - 140, boxY + 145);
+  c.fillStyle = rank?.color || theme.ice[2];
+  c.font = "700 36px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  const subTag = rank ? `★ ${rank.name.toUpperCase()}  ·  ${character.tag.toUpperCase()}` : character.tag.toUpperCase();
+  c.fillText(subTag, CARD_W / 2 - 140, boxY + 148);
 
   if (streak > 1) {
     c.textAlign = "right";

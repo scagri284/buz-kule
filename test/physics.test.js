@@ -22,6 +22,8 @@ import {
   AGE_GROUPS,
   SHOP_PRICES,
   CONTINUE_PAUSE_FRAMES,
+  rankForFloors,
+  nextRankForFloors,
 } from "../src/game/economy.js";
 import { COSMETICS, SLOTS, getCosmetic } from "../src/game/cosmetics.js";
 import * as store from "../src/core/storage.js";
@@ -1544,4 +1546,70 @@ test("50. kat Zirve Kemeri kutlaması bir kez tetiklenir ve 10+ combo'da Fever a
   world.handleLanding({ n: 50 }, 0.5);
   world.handleLanding({ n: 51 }, 0.5);
   assert.deepEqual(milestones, [50]);
+});
+
+test("Buz Mıknatısı yakındaki coin ve altınları oyuncuya çekip toplar", () => {
+  let magnetHits = 0;
+  const world = new World({ magnet: () => magnetHits++ });
+  world.input = { ...noInput };
+  world.start(false);
+
+  // Oyuncunun üstüne mıknatıs, 80px sağına bir altın yerleştir
+  world.tower.magnets.push({ n: 20, x: world.player.x, y: world.player.y, r: 11.5, collected: false, phase: 0 });
+  world.tower.addBonusGold(world.player.x + 80, world.player.y);
+
+  for (let i = 0; i < 20; i++) world.update();
+  assert.equal(magnetHits, 1, "mıknatıs toplanmalı");
+  assert.ok(world.magnetTimer > 400, "mıknatıs 8 saniye (~480 kare) aktif kalmalı");
+  assert.equal(world.goldsCollected, 1, "mıknatıs 80px uzaktaki altını çekip toplamalı");
+});
+
+test("Buz Şahini 75. katta doğar, geçerken altın yağmuru bırakır", () => {
+  let falconEvents = [];
+  const world = new World({ falcon: (n) => falconEvents.push(n) });
+  world.input = { ...noInput };
+  world.start(false);
+
+  world.handleLanding({ n: 75 }, 0.5);
+  assert.deepEqual(falconEvents, [75]);
+  assert.ok(world.falcon, "75. katta Buz Şahini doğmalı");
+
+  // Şahin kuleyi boydan boya geçerken altın bırakmalı
+  for (let i = 0; i < 120 && world.falcon; i++) world.update();
+  assert.ok(world.tower.bonusDrops.length >= 3, `şahin altın yağmuru bırakmalı: ${world.tower.bonusDrops.length}`);
+  assert.equal(world.falcon, null, "ekrandan çıkınca şahin temizlenmeli");
+});
+
+test("Tırmanıcı Rütbesi toplam kata göre yükselir ve rütbe ödülü yalnızca bir kez ödenir", () => {
+  assert.equal(rankForFloors(0).id, "cirak");
+  assert.equal(rankForFloors(99).id, "cirak");
+  assert.equal(nextRankForFloors(99).id, "kasif");
+  assert.equal(rankForFloors(100).id, "kasif");
+  assert.equal(rankForFloors(350).id, "avci");
+  assert.equal(rankForFloors(800).id, "usta");
+  assert.equal(rankForFloors(1800).id, "efsane");
+  assert.equal(nextRankForFloors(1800), null);
+
+  store.resetAll();
+  const fin1 = store.finalizeRun({
+    runId: "rank-test-1",
+    floor: 105,
+    score: 1200,
+    combo: 5,
+    jumps: 100,
+    crystals: 105,
+  });
+  assert.equal(fin1.rankCrystals, 75, "Kaşif rütbesi (+75 kristal) ödenmeli");
+  assert.equal(store.currentRank().id, "kasif");
+
+  // İkinci turda aynı rütbe tekrar ödenmemeli
+  const fin2 = store.finalizeRun({
+    runId: "rank-test-2",
+    floor: 10,
+    score: 100,
+    combo: 2,
+    jumps: 10,
+    crystals: 10,
+  });
+  assert.equal(fin2.rankCrystals, 0, "aynı rütbe ödülü ikinci kez verilmemeli");
 });

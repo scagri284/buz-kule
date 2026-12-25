@@ -2,6 +2,7 @@ import {
   W, WALL, GROUND_Y, GAP, H,
   FLOOR_MAX_W, FLOOR_MIN_W, FLOOR_MAX_DX, TIGHTEN_OVER, TIGHTEN_MAX_W, TIGHTEN_MIN_W,
   SPECIAL_FLOORS, SHIELD_FROM_FLOOR, SHIELD_EVERY, PORTAL_FROM_FLOOR, PORTAL_EVERY,
+  MAGNET_FROM_FLOOR, MAGNET_EVERY,
 } from "./config.js";
 import { PICKUP_CHANCE } from "./economy.js";
 
@@ -174,6 +175,14 @@ function makeUpdraft(n, rng) {
   return { n, x, y: bottomY - h, w, h, bottomY, phase: rng() * Math.PI * 2 };
 }
 
+/** 20. kattan sonra nadir çıkan, 8 sn boyunca yakındaki altınları çeken Buz Mıknatısı. */
+function makeMagnet(n, rng) {
+  if (n < MAGNET_FROM_FLOOR || (n - MAGNET_FROM_FLOOR) % MAGNET_EVERY !== 0) return null;
+  const x = WALL + 56 + rng() * (W - WALL * 2 - 112);
+  const y = floorY(n) - 34;
+  return { n, x, y, r: 11.5, collected: false, phase: rng() * Math.PI * 2 };
+}
+
 /** 25. kattan sonra nadir çıkan, 1 kez düşüşten kurtaran Buz Kalkanı kristali üretir. */
 function makeShield(n, rng) {
   if (n < SHIELD_FROM_FLOOR || (n - SHIELD_FROM_FLOOR) % SHIELD_EVERY !== 0) return null;
@@ -214,6 +223,8 @@ export class Tower {
     this.updrafts = [];
     this.shields = [];
     this.portals = [];
+    this.magnets = [];
+    this.bonusDrops = []; // Buz Şahini'nin havaya bıraktığı tekil altınlar
     this.floors = [
       {
         n: 0, x: 0, prevX: 0, w: W, y: GROUND_Y,
@@ -233,6 +244,8 @@ export class Tower {
       if (sh) this.shields.push(sh);
       const pt = makePortalPair(i, this.rng);
       if (pt) this.portals.push(pt);
+      const mg = makeMagnet(i, this.rng);
+      if (mg) this.magnets.push(mg);
     }
   }
 
@@ -253,6 +266,8 @@ export class Tower {
       if (sh) this.shields.push(sh);
       const pt = makePortalPair(nextN, this.rng);
       if (pt) this.portals.push(pt);
+      const mg = makeMagnet(nextN, this.rng);
+      if (mg) this.magnets.push(mg);
       top = this.floors[this.floors.length - 1];
       guard++;
     }
@@ -273,6 +288,12 @@ export class Tower {
     }
     while (this.portals.length > 0 && this.portals[0].y > camY + H + 240) {
       this.portals.shift();
+    }
+    while (this.magnets.length > 0 && this.magnets[0].y > camY + H + 240) {
+      this.magnets.shift();
+    }
+    while (this.bonusDrops.length > 0 && this.bonusDrops[0].y > camY + H + 240) {
+      this.bonusDrops.shift();
     }
   }
 
@@ -446,8 +467,50 @@ export class Tower {
     return null;
   }
 
+  /** Buz Şahini'nin bıraktığı tekil bonus altını havaya ekler. */
+  addBonusGold(x, y) {
+    this.bonusDrops.push({
+      type: "gold",
+      x,
+      y,
+      r: 9,
+      collected: false,
+      phase: this.rng() * Math.PI * 2,
+    });
+  }
+
+  /** Oyuncunun değdiği Buz Mıknatısı'nı yalnızca bir kez toplar. */
+  collectMagnet(px, py, halfW, halfH) {
+    for (const m of this.magnets) {
+      if (m.collected) continue;
+      if (Math.abs(px - m.x) <= halfW + m.r + 5 && Math.abs(py - m.y) <= halfH + m.r + 5) {
+        m.collected = true;
+        return m;
+      }
+    }
+    return null;
+  }
+
+  /** Mıknatıs aktifken yarıçap içindeki tüm coin ve altınları oyuncuya doğru çeker. */
+  pullPickups(px, py, radius) {
+    const pull = (p) => {
+      if (!p || p.collected) return;
+      const dx = px - p.x;
+      const dy = py - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1 && dist <= radius) {
+        const spd = 4.2 + (1 - dist / radius) * 6.5;
+        p.x += (dx / dist) * Math.min(spd, dist);
+        p.y += (dy / dist) * Math.min(spd, dist);
+      }
+    };
+    for (const f of this.floors) pull(f.pickup);
+    for (const arc of this.arcs) for (const p of arc.items) pull(p);
+    for (const p of this.bonusDrops) pull(p);
+  }
+
   /**
-   * Oyuncunun değdiği blok veya havadaki 3'lü kavis ödülünü alır.
+   * Oyuncunun değdiği blok, havadaki 3'lü kavis veya Şahin bonus ödülünü alır.
    * Aynı ödül asla iki kez toplanamaz.
    */
   collectPickup(px, py, halfW, halfH) {
@@ -470,6 +533,15 @@ export class Tower {
           p.collected = true;
           return { type: p.type, x: p.x, y: p.y, floorN: arc.n, aerial: true };
         }
+      }
+    }
+    for (const p of this.bonusDrops) {
+      if (p.collected) continue;
+      const dx = Math.abs(px - p.x);
+      const dy = Math.abs(py - p.y);
+      if (dx <= halfW + p.r + 5 && dy <= halfH + p.r + 5) {
+        p.collected = true;
+        return { type: p.type, x: p.x, y: p.y, floorN: 0, aerial: true };
       }
     }
     return null;

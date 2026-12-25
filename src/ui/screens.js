@@ -4,7 +4,7 @@ import { drawTrailPreview } from "../render/cosmetics.js";
 import { CHARACTERS, isUnlocked, unlockLabel } from "../game/characters.js";
 import { ACHIEVEMENTS } from "../game/achievements.js";
 import { COSMETICS, RARITY_META, SLOTS, STARTER_PACK } from "../game/cosmetics.js";
-import { AD_REWARDS } from "../game/economy.js";
+import { AD_REWARDS, rankForFloors, nextRankForFloors } from "../game/economy.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 const DISPLAY = "'Bungee', Impact, sans-serif";
@@ -395,16 +395,16 @@ export function drawMenu(
   c.fillText(tagText, W / 2, titleY + 26.5);
   c.restore();
 
-  // Canlı Karakter Vitrini + İstatistik Kartı (tıklayınca Karakter ekranına gider)
+  // Canlı Karakter Vitrini + İstatistik + Tırmanıcı Rütbesi Kartı
   const heroX = 24;
-  const heroY = titleY + 46;
+  const heroY = titleY + 42;
   const heroW = W - 48;
-  const heroH = 112;
+  const heroH = 122;
   glassCard(c, heroX, heroY, heroW, heroH, { radius: 16 });
 
   // Sol: Işıklı kaide üzerinde seçili karakter ve takılı kozmetikler
   const pedX = heroX + 54;
-  const pedY = heroY + 62;
+  const pedY = heroY + 60;
   const glow = c.createRadialGradient(pedX, pedY, 4, pedX, pedY, 42);
   glow.addColorStop(0, "rgba(126,242,255,0.26)");
   glow.addColorStop(1, "rgba(126,242,255,0)");
@@ -416,32 +416,39 @@ export function drawMenu(
   // Buz kaidesi
   c.fillStyle = "rgba(168,229,240,0.22)";
   c.beginPath();
-  c.ellipse(pedX, heroY + 86, 30, 6.5, 0, 0, Math.PI * 2);
+  c.ellipse(pedX, heroY + 84, 30, 6.5, 0, 0, Math.PI * 2);
   c.fill();
 
   const bob = Math.sin(performance.now() / 360) * 2.2;
   const activeChar = character || CHARACTERS[0];
-  drawCharacterPreview(c, pedX, pedY + bob, activeChar.look, 1.48, false, cosmetics);
+  drawCharacterPreview(c, pedX, pedY + bob, activeChar.look, 1.44, false, cosmetics);
 
-  // Sağ: Karakter adı + özellik rozeti + 3 kompakt istatistik kutusu
-  const infoX = heroX + 106;
+  // Sağ: Karakter adı + Tırmanıcı Rütbesi rozeti + 3 kompakt istatistik kutusu
+  const infoX = heroX + 104;
+  const rank = rankForFloors(stats.totalFloors || 0);
+  const nextRank = nextRankForFloors(stats.totalFloors || 0);
+
   c.textAlign = "left";
   c.fillStyle = "#f2fbff";
   c.font = `700 18px ${FONT}`;
-  c.fillText(activeChar.name, infoX, heroY + 28);
-  const nameW = c.measureText(activeChar.name).width;
+  c.fillText(activeChar.name, infoX, heroY + 26);
 
-  const tagPillX = infoX + nameW + 10;
+  // Sağ üstte parlak Tırmanıcı Rütbesi rozeti
+  const rankLabel = `★ ${rank.name.toUpperCase()}`;
   c.font = `700 10px ${FONT}`;
-  const tagPillW = c.measureText(activeChar.tag.toUpperCase()).width + 12;
-  c.fillStyle = "rgba(255,179,71,0.18)";
-  roundRect(c, tagPillX, heroY + 14, tagPillW, 17, 6);
+  const rankW = c.measureText(rankLabel).width + 14;
+  const rankX = heroX + heroW - rankW - 10;
+  c.fillStyle = rank.bg;
+  roundRect(c, rankX, heroY + 11, rankW, 18, 9);
   c.fill();
-  c.strokeStyle = "rgba(255,196,95,0.42)";
+  c.strokeStyle = rank.color;
+  c.globalAlpha = 0.55;
   c.lineWidth = 1;
   c.stroke();
-  c.fillStyle = COLOR.goldHot;
-  c.fillText(activeChar.tag.toUpperCase(), tagPillX + 6, heroY + 26);
+  c.globalAlpha = 1;
+  c.textAlign = "center";
+  c.fillStyle = rank.color;
+  c.fillText(rankLabel, rankX + rankW / 2, heroY + 23.5);
 
   // 3 mini istatistik hücresi
   const statItems = [
@@ -449,13 +456,13 @@ export function drawMenu(
     ["OYUN", String(stats.runs || 0)],
     ["TOPLAM", `${stats.totalFloors || 0} KAT`],
   ];
-  const cellW = 72;
+  const cellW = 73;
   const cellGap = 6;
   statItems.forEach(([lbl, val], i) => {
     const cx = infoX + i * (cellW + cellGap);
-    const cy = heroY + 42;
+    const cy = heroY + 37;
     c.fillStyle = "rgba(4,12,22,0.52)";
-    roundRect(c, cx, cy, cellW, 54, 9);
+    roundRect(c, cx, cy, cellW, 50, 9);
     c.fill();
     c.strokeStyle = "rgba(168,229,240,0.14)";
     c.lineWidth = 1;
@@ -463,18 +470,40 @@ export function drawMenu(
 
     c.textAlign = "center";
     c.fillStyle = COLOR.dim;
-    c.font = `700 10px ${FONT}`;
-    c.fillText(lbl, cx + cellW / 2, cy + 18);
+    c.font = `700 9.5px ${FONT}`;
+    c.fillText(lbl, cx + cellW / 2, cy + 16);
     c.fillStyle = i === 0 && stats.bestFloor > 0 ? COLOR.goldHot : COLOR.ice;
-    c.font = `700 15px ${FONT}`;
-    c.fillText(val, cx + cellW / 2, cy + 39);
+    c.font = `700 14.5px ${FONT}`;
+    c.fillText(val, cx + cellW / 2, cy + 36);
   });
+
+  // Kartın altında sonraki rütbe ilerleme çubuğu
+  const rBarX = infoX;
+  const rBarY = heroY + 97;
+  const rBarW = heroW - 114;
+  c.fillStyle = "rgba(4,12,22,0.62)";
+  roundRect(c, rBarX, rBarY, rBarW, 6, 3);
+  c.fill();
+  const rPct = nextRank
+    ? Math.max(0.06, Math.min(1, ((stats.totalFloors || 0) - rank.minFloors) / Math.max(1, nextRank.minFloors - rank.minFloors)))
+    : 1;
+  c.fillStyle = rank.color;
+  roundRect(c, rBarX, rBarY, rBarW * rPct, 6, 3);
+  c.fill();
+
+  c.textAlign = "left";
+  c.fillStyle = COLOR.dim;
+  c.font = `600 10px ${FONT}`;
+  const progText = nextRank
+    ? `Sonraki: ${nextRank.name} (${nextRank.minFloors - (stats.totalFloors || 0)} kat · +${nextRank.reward}◆)`
+    : "En üst tırmanıcı rütbesine ulaştın!";
+  c.fillText(progText, rBarX, heroY + 115);
 
   // Karakter vitrinine dokununca karakter seçimini aç
   regions.push({ x: heroX, y: heroY, w: 100, h: heroH, action: "characters" });
 
   // Kompakt tek satır kontrol ipucu
-  const tipY = heroY + heroH + 22;
+  const tipY = heroY + heroH + 18;
   c.textAlign = "center";
   c.fillStyle = "rgba(155,190,214,0.82)";
   c.font = `600 12.5px ${FONT}`;

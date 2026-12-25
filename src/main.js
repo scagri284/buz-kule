@@ -198,6 +198,14 @@ const world = new World({
     audio.sfxMilestone();
     platform.haptic.combo(3);
   },
+  magnet() {
+    audio.sfxMagnet();
+    platform.haptic.combo(1);
+  },
+  falcon() {
+    audio.sfxFalcon();
+    platform.haptic.combo(2);
+  },
   themeChange() {
     audio.sfxRecord();
   },
@@ -308,6 +316,7 @@ async function doShare() {
       cosmetics: store.equippedCosmetics(),
       mode: world.mode,
       dailyDate: world.dailyDate,
+      rank: store.currentRank(),
     });
     const res = await shareCard(card, lastRunResult);
     const msg = {
@@ -889,7 +898,9 @@ function render(alpha) {
   renderer.floors(world.tower, world.theme, world.camY);
   renderer.lanterns(world.tower, world.camY);
   renderer.shields(world.tower, world.camY);
+  renderer.magnets(world.tower, world.camY);
   renderer.portals(world.tower, world.camY);
+  renderer.falcon(world.falcon, world.camY);
   renderer.shockwaves(world.shockwaves, world.camY);
   renderer.speedLines(world.speedLines, world.camY);
   renderer.afterimages(world.afterimages, world.camY);
@@ -899,6 +910,7 @@ function render(alpha) {
       tower: world.tower,
       comboActive: world.combo.active,
       hasShield: world.hasShield,
+      magnetActive: (world.magnetTimer || 0) > 0,
       fever: world.fever,
       openingQuote: screen === "game" && world.state === STATE.PLAY ? world.openingQuote : null,
     });

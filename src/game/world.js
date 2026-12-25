@@ -1,7 +1,8 @@
 import {
-  H, GROUND_Y, MAX_SPEED,
+  W, WALL, H, GROUND_Y, MAX_SPEED,
   SCROLL_START_FLOOR, SCROLL_BASE, SCROLL_PER_STAGE, SCROLL_MAX, STAGE_SIZE,
   STORM_PUSH_FRAMES, SHIELD_RESCUE_VY, PORTAL_COOLDOWN, FEVER_COMBO_FLOORS,
+  MAGNET_DURATION_FRAMES, MAGNET_RADIUS, FALCON_STEP,
   COMBO_TIERS, themeFor, floorStyleFor,
 } from "./config.js";
 import { Player } from "./player.js";
@@ -102,8 +103,11 @@ export class World {
     this.continueFreezeFrames = 0; // devam sonrası ekran kaymama süresi (kare)
     this.stormPushTimer = 0;       // Sıcak Fener fırtınayı geri itme süresi (kare)
     this.hasShield = false;        // tek kullanımlık Buz Kalkanı aktif mi (düşünce 1 kez kurtarır)
+    this.magnetTimer = 0;          // Buz Mıknatısı kalan süresi (kare)
     this.portalCooldown = 0;       // portal geçişi sonrası kısa bekleme (kare)
     this.lastMilestone = 0;        // geçilen son 50'lik Zirve Kemeri katı
+    this.lastFalconFloor = 0;      // Buz Şahini'nin son tetiklendiği 75'lik eşik
+    this.falcon = null;            // aktif Buz Şahini geçiş nesnesi
     this.deathSlowTimer = 0;       // düşüş sonrası kısa ağır çekim görsel sayacı
     this.recordFloor = Math.max(0, Math.floor(Number(opts.recordFloor) || 0));
     this.recordBroken = false;     // canlı rekor çizgisi geçildi mi
@@ -328,6 +332,45 @@ export class World {
       this.shockwaves.spawn(this.player.x, ev.springHit.y, "#ffd966", { maxR: 42, scaleY: 0.4, lineW: 2.6 });
       this.popups.add("YAYLI!", "#ffd966", false);
       this.on.spring?.();
+    }
+
+    // --- Buz Mıknatısı: 8 sn boyunca yakındaki tüm coin ve altınları oyuncuya çeker ---
+    const magnet = this.tower.collectMagnet(
+      this.player.x,
+      this.player.y,
+      this.player.w / 2,
+      this.player.h / 2
+    );
+    if (magnet) {
+      this.magnetTimer = MAGNET_DURATION_FRAMES;
+      this.player.refreshDash();
+      this.flash = { color: "#d4b3ff", alpha: 0.14 };
+      this.particles.burst(magnet.x, magnet.y, "#ffd700", 14);
+      this.shockwaves.spawn(magnet.x, magnet.y, "#d4b3ff", { maxR: 46, lineW: 2.4 });
+      this.popups.add("BUZ MIKNATISI!", "#ffd98a", false);
+      this.on.magnet?.();
+    }
+    if (this.magnetTimer > 0) {
+      this.magnetTimer--;
+      this.tower.pullPickups(this.player.x, this.player.y, MAGNET_RADIUS);
+    }
+
+    // --- Buz Şahini Etkinliği: üstten süzülerek havaya altın yağmuru bırakır ---
+    if (this.falcon) {
+      const fl = this.falcon;
+      fl.x += fl.vx;
+      fl.wing += 0.24;
+      fl.y = this.camY + 135 + Math.sin(fl.wing * 0.45) * 14;
+      fl.dropTimer--;
+      if (fl.dropsLeft > 0 && fl.dropTimer <= 0 && fl.x > WALL + 36 && fl.x < W - WALL - 36) {
+        this.tower.addBonusGold(fl.x, fl.y + 18);
+        this.particles.burst(fl.x, fl.y + 10, "#ffd700", 6);
+        fl.dropsLeft--;
+        fl.dropTimer = 13;
+      }
+      if (fl.x < -50 || fl.x > W + 50) {
+        this.falcon = null;
+      }
     }
 
     // --- bloklardaki toplanabilir altın ve coinler ---
@@ -585,6 +628,24 @@ export class World {
         this.shockwaves.spawn(this.player.x, this.player.y, "#ffd700", { maxR: 58, lineW: 2.8 });
         this.popups.add(`${milestone}. KAT ZİRVE KEMERİ!`, "#ffd98a", true);
         this.on.milestone?.(milestone);
+      }
+
+      // Her 75. katta Buz Şahini Altın Yağmuru etkinliği
+      const falconMark = Math.floor(this.maxFloor / FALCON_STEP) * FALCON_STEP;
+      if (falconMark >= FALCON_STEP && falconMark > this.lastFalconFloor) {
+        this.lastFalconFloor = falconMark;
+        const fromLeft = (falconMark / FALCON_STEP) % 2 === 1;
+        this.falcon = {
+          x: fromLeft ? -26 : W + 26,
+          y: this.camY + 135,
+          vx: fromLeft ? 4.3 : -4.3,
+          dir: fromLeft ? 1 : -1,
+          wing: 0,
+          dropsLeft: 5,
+          dropTimer: 10,
+        };
+        this.popups.add("BUZ ŞAHİNİ! ALTIN YAĞMURU!", "#ffd700", true);
+        this.on.falcon?.(falconMark);
       }
 
       const th = themeFor(this.maxFloor);

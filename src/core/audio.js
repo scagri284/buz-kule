@@ -233,6 +233,18 @@ export function sfxMilestone() {
   );
 }
 
+/** Buz Mıknatısı alındığında çalan manyetik tını. */
+export function sfxMagnet() {
+  tone({ freq: 540, freq2: 1080, type: "sine", dur: 0.16, vol: 0.16 });
+  tone({ freq: 810, freq2: 1420, type: "triangle", dur: 0.14, vol: 0.12, delay: 0.05 });
+}
+
+/** Buz Şahini geçiş çığlığı ve altın yağmuru sesi. */
+export function sfxFalcon() {
+  tone({ freq: 1380, freq2: 880, type: "triangle", dur: 0.22, vol: 0.15 });
+  tone({ freq: 1180, freq2: 1560, type: "sine", dur: 0.16, vol: 0.12, delay: 0.08 });
+}
+
 /* ---------- müzik ---------- */
 
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7];

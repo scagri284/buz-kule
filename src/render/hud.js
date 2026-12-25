@@ -107,11 +107,11 @@ export function drawHUD(ctx, world, best, hint = null) {
   c.fillText(dashOn ? "ATILIM HAZIR" : "ATILIM", bx + 12, dy + 3.5);
   c.restore();
 
+  let badgeY = ly + lh + 6;
   if (world.hasShield) {
-    const sy = ly + lh + 6;
     c.save();
     c.fillStyle = "rgba(126,242,255,0.18)";
-    roundRect(c, lx, sy, 86, 19, 9.5);
+    roundRect(c, lx, badgeY, 92, 19, 9.5);
     c.fill();
     c.strokeStyle = "rgba(126,242,255,0.58)";
     c.lineWidth = 1;
@@ -119,7 +119,24 @@ export function drawHUD(ctx, world, best, hint = null) {
     c.textAlign = "center";
     c.fillStyle = "#c8fbff";
     c.font = `700 10.5px ${FONT}`;
-    c.fillText("🛡 KALKAN AKTİF", lx + 43, sy + 13);
+    c.fillText("🛡 KALKAN AKTİF", lx + 46, badgeY + 13);
+    c.restore();
+    badgeY += 23;
+  }
+
+  if ((world.magnetTimer || 0) > 0) {
+    const sec = Math.ceil(world.magnetTimer / 60);
+    c.save();
+    c.fillStyle = "rgba(185,142,255,0.22)";
+    roundRect(c, lx, badgeY, 98, 19, 9.5);
+    c.fill();
+    c.strokeStyle = "rgba(212,179,255,0.65)";
+    c.lineWidth = 1;
+    c.stroke();
+    c.textAlign = "center";
+    c.fillStyle = "#f2ddff";
+    c.font = `700 10.5px ${FONT}`;
+    c.fillText(`🧲 MIKNATIS · ${sec} SN`, lx + 49, badgeY + 13);
     c.restore();
   }
 

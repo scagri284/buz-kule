@@ -149,6 +149,34 @@ export function canShowRealMoney(ageGroup) {
   return ageGroup === AGE_GROUPS.ADULT;
 }
 
+// --- Tırmanıcı Rütbeleri (toplam kata göre prestij + tek seferlik kristal ödülü) ---
+export const CLIMBER_RANKS = [
+  { id: "cirak",  name: "Çırak",         minFloors: 0,    reward: 0,   color: "#9db8cc", bg: "rgba(157,184,204,0.16)" },
+  { id: "kasif",  name: "Kaşif",         minFloors: 100,  reward: 75,  color: "#7ef2ff", bg: "rgba(126,242,255,0.18)" },
+  { id: "avci",   name: "Buzul Avcısı",  minFloors: 350,  reward: 125, color: "#7ef5b5", bg: "rgba(126,245,181,0.18)" },
+  { id: "usta",   name: "Zirve Ustası",  minFloors: 800,  reward: 200, color: "#ffd166", bg: "rgba(255,209,102,0.20)" },
+  { id: "efsane", name: "Kule Efsanesi", minFloors: 1800, reward: 350, color: "#d4b3ff", bg: "rgba(212,179,255,0.22)" },
+];
+
+/** Toplam çıkılan kata göre oyuncunun mevcut rütbesini döndürür. */
+export function rankForFloors(totalFloors) {
+  const n = Math.max(0, Math.floor(Number(totalFloors) || 0));
+  let cur = CLIMBER_RANKS[0];
+  for (const r of CLIMBER_RANKS) {
+    if (n >= r.minFloors) cur = r;
+  }
+  return cur;
+}
+
+/** Bir sonraki rütbeyi döndürür (en üst rütbede null). */
+export function nextRankForFloors(totalFloors) {
+  const n = Math.max(0, Math.floor(Number(totalFloors) || 0));
+  for (const r of CLIMBER_RANKS) {
+    if (n < r.minFloors) return r;
+  }
+  return null;
+}
+
 /** Yaş grubuna göre günlük en fazla ödüllü reklam hakkı. */
 export function dailyAdLimitFor(ageGroup) {
   return ageGroup === AGE_GROUPS.ADULT ? AD_LIMITS.dailyAdult : AD_LIMITS.dailyChild;
