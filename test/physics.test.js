@@ -1218,6 +1218,37 @@ test("Duvar Kıvılcım Zinciri: 2. sekmede hız düşmek yerine artar (Overdriv
   assert.ok(Math.abs(p.vx) > speedBefore * 0.95, `Overdrive hızı korumalı/artırmalı: ${p.vx}`);
 });
 
+test("aynı duvara yaslanıp basılı tutunca veya durunca duvar zinciri yükselmez", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+
+  // Sağ duvara kadar basılı tut ve duvara yaslı kal (180 kare)
+  let maxChain = 0;
+  for (let i = 0; i < 180; i++) {
+    const e = ev();
+    p.update({ ...noInput, right: true }, tower, e);
+    if ((e.wallChain || 0) > maxChain) maxChain = e.wallChain;
+  }
+  assert.ok(maxChain <= 1, `aynı duvara basılı tutunca zincir 2+ olmamalı: ${maxChain}`);
+  assert.equal(p.wallChain, 0, "duvara yaslı durunca zincir sıfırlanmalı");
+
+  // Sol duvara hızlıca iki kez üst üste çarp (sağa gitmeden) → zincir yine artmamalı
+  p.reset();
+  p.setCharacter(null);
+  p.x = WALL + p.w / 2 + 1;
+  p.vx = -5;
+  const eA = ev();
+  p.update(noInput, tower, eA);
+  assert.equal(eA.wallChain, 1);
+
+  p.x = WALL + p.w / 2 + 1;
+  p.vx = -5;
+  const eB = ev();
+  p.update(noInput, tower, eB);
+  assert.equal(eB.wallChain, 1, "aynı duvara tekrar çarpınca zincir 2 olmamalı");
+});
+
 test("havada 3'lü altın kavisleri oluşur ve her parça yalnızca bir kez toplanır", () => {
   const tower = new Tower();
   tower.reset(seedFromDate("2026-12-25"));

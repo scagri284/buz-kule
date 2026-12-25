@@ -66,8 +66,9 @@ export class Player {
     this.runPhase = 0;
     this.jumpCount = 0;
     this.wallBounces = 0;
-    this.wallChain = 0;       // üst üste duvardan sekme zinciri (2+ = Overdrive)
+    this.wallChain = 0;       // üst üste zıt duvarlardan sekme zinciri (2+ = Overdrive)
     this.wallChainTimer = 0;  // zincirin geçerli kalma süresi (kare)
+    this.lastWallSide = 0;    // son çarpılan duvar (-1 sol, +1 sağ); aynı duvarda zincir artmaz
     this.maxJumpPower = 0;
     this.jumpBuffer = 0; // yere inmeden önce basılan zıplama için kalan kare sayısı
     this.coyote = 0;     // kenardan ayrıldıktan sonra zıplama toleransı (kare)
@@ -216,39 +217,50 @@ export class Player {
     this.x += this.vx;
     this.y += this.vy;
 
-    // --- duvardan sekme: zincirlenirse (2+) hızı hafifçe artırır (Overdrive) ---
+    // --- duvardan sekme: yalnızca ZIT duvarlar arasında zincirlenirse (2+) Overdrive açılır ---
     const half = this.w / 2;
-    if (this.x - half < WALL) {
-      this.x = WALL + half;
-      if (this.vx < -1.2) {
-        this.wallChain = this.wallChainTimer > 0 ? this.wallChain + 1 : 1;
+    const hitLeft = this.x - half < WALL;
+    const hitRight = this.x + half > W - WALL;
+    if (hitLeft || hitRight) {
+      const side = hitLeft ? -1 : 1;
+      const pushingIntoWall = (side === -1 && input.left) || (side === 1 && input.right);
+      const speedIntoWall = side === -1 ? -this.vx : this.vx;
+      this.x = hitLeft ? WALL + half : W - WALL - half;
+
+      // Aynı duvara yaslanıp basılı tutuluyorsa titremek/çarpan kasmak yerine temizce dur
+      const sameWallGrind = this.lastWallSide === side && pushingIntoWall;
+      if (speedIntoWall > 2.0 && !sameWallGrind) {
+        const oppositeChain =
+          this.wallChainTimer > 0 && this.lastWallSide === -side && speedIntoWall >= 3.0;
+        this.wallChain = oppositeChain ? this.wallChain + 1 : 1;
         this.wallChainTimer = WALL_CHAIN_WINDOW;
+        this.lastWallSide = side;
         const keep = this.wallChain >= 2 ? WALL_OVERDRIVE_KEEP : WALL_KEEP;
-        this.vx = Math.min(this.maxSpeed, -this.vx * keep);
+        this.vx = -side * Math.min(this.maxSpeed, speedIntoWall * keep);
         this.wallBounces++;
         events.wallHit = this.power;
         events.wallChain = this.wallChain;
       } else {
-        this.vx = Math.abs(this.vx) * 0.4;
-      }
-    } else if (this.x + half > W - WALL) {
-      this.x = W - WALL - half;
-      if (this.vx > 1.2) {
-        this.wallChain = this.wallChainTimer > 0 ? this.wallChain + 1 : 1;
-        this.wallChainTimer = WALL_CHAIN_WINDOW;
-        const keep = this.wallChain >= 2 ? WALL_OVERDRIVE_KEEP : WALL_KEEP;
-        this.vx = -Math.min(this.maxSpeed, this.vx * keep);
-        this.wallBounces++;
-        events.wallHit = this.power;
-        events.wallChain = this.wallChain;
-      } else {
-        this.vx = -Math.abs(this.vx) * 0.4;
+        this.vx = 0;
+        if (sameWallGrind) {
+          this.wallChain = 0;
+          this.wallChainTimer = 0;
+        }
       }
     }
 
     if (this.wallChainTimer > 0) {
       this.wallChainTimer--;
-      if (this.wallChainTimer === 0) this.wallChain = 0;
+      if (this.wallChainTimer === 0) {
+        this.wallChain = 0;
+        this.lastWallSide = 0;
+      }
+    }
+    // Yerde durulunca duvar zinciri ve yön hafızası temizlenir
+    if (this.onGround && Math.abs(this.vx) < 0.35 && !hitLeft && !hitRight) {
+      this.wallChain = 0;
+      this.wallChainTimer = 0;
+      this.lastWallSide = 0;
     }
 
     // --- kat çarpışması (yalnızca düşerken) ---
