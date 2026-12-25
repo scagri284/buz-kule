@@ -1007,7 +1007,7 @@ test("kenar toleransı (coyote time): platformdan ayrıldıktan 4 kare sonra zı
 
   const p = new Player();
   p.setCharacter(null);
-  p.x = f1.x + f1.w + 10; // tam sağ kenar ucunda
+  p.x = f1.x + f1.w + 4; // tam sağ kenar ucunda
   p.y = f1.y - p.h / 2;
   p.vx = 5;
   p.onGround = true;
@@ -1368,4 +1368,29 @@ test("Sıcak Fener çığı durdurur ve Dikey Rüzgâr Sütunu oyuncuyu yukarı 
   });
   for (let i = 0; i < 8; i++) world.update();
   assert.ok(world.player.vy < 0, `rüzgâr sütunu oyuncuyu yukarı kaldırmalı: ${world.player.vy}`);
+});
+
+test("bloğun yan kenarından çıkınca havada asılı kalmaz ve yerde dururken kat sürekli çökmez", () => {
+  const tower = new Tower();
+  const f1 = tower.floors[1];
+  f1.x = 120;
+  f1.w = 80;
+  f1.landDip = 0;
+
+  // Gövde bloğun 9px dışında (boşlukta) → çarpışma olmamalı, düşmeli
+  const hitOutside = tower.collide(f1.x + f1.w + 9, f1.y - 15, f1.y - 1, 11, 15);
+  assert.equal(hitOutside, null, "bloğun yan boşluğunda havada tutmamalı");
+
+  // Yerde sabit dururken landDip tekrar tekrar sıfırdan tetiklenmemeli
+  const p = new Player();
+  p.setCharacter(null);
+  p.x = f1.x + f1.w / 2;
+  p.y = f1.y - p.h / 2;
+  p.onGround = true;
+  p.groundFloor = f1;
+  p.vy = 0;
+  for (let i = 0; i < 10; i++) {
+    p.update(noInput, tower, ev());
+  }
+  assert.equal(f1.landDip, 0, "yerde dururken platform aşağı çökmüş kalmamalı");
 });

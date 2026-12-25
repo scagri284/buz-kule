@@ -298,13 +298,15 @@ export class Player {
           this.airFrames = 0;
           this.spinAngle = 0;
           this.spinSpeed = 0;
-          this.squash = wasDiving ? 1.48 : 1.35;
-          // Kat iniş ağırlığıyla hafifçe esnesin
-          f.landDip = Math.min(4.5, 1.4 + Math.abs(impactVy) * 0.22);
-          if (wasDiving) {
-            // Dalış sonrası hemen zıplanırsa yaylanma bonusu verir
-            this.dropBoostTimer = DROP_BOOST_WINDOW;
-            events.diveLanded = true;
+          // Esneme ve kat çökmesi yalnızca havadan iniş anında tetiklenir (yerde dururken değil)
+          if (!wasOnGround) {
+            this.squash = wasDiving ? 1.48 : 1.35;
+            f.landDip = Math.min(4.5, 1.4 + Math.abs(impactVy) * 0.22);
+            if (wasDiving) {
+              // Dalış sonrası hemen zıplanırsa yaylanma bonusu verir
+              this.dropBoostTimer = DROP_BOOST_WINDOW;
+              events.diveLanded = true;
+            }
           }
         }
       }

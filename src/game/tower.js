@@ -277,18 +277,19 @@ export class Tower {
 
   /**
    * Yalnızca düşerken ve yalnızca üst yüzeyden çarpışma.
-   * Kırılmış çatlak katlar çarpışmadan çıkar.
+   * Yatay genişlik karakterin gerçek gövde/ayak genişliğine (7.5px) göre
+   * tutulur ki bloğun dışında boşlukta havada durma hissi olmasın.
    */
   collide(px, py, prevBottom, halfW, halfH) {
     const bottom = py + halfH;
-    const edgePad = 3; // kenara ayak ucuyla temas eden inişlerde küçük tolerans
+    const footHalf = Math.min(halfW, 7.5);
     for (const f of this.floors) {
       if (f.broken) continue;
       if (
         prevBottom <= f.y + 3 &&
         bottom >= f.y &&
-        px + halfW + edgePad > f.x &&
-        px - halfW - edgePad < f.x + f.w
+        px + footHalf > f.x &&
+        px - footHalf < f.x + f.w
       ) {
         return f;
       }
@@ -343,9 +344,10 @@ export class Tower {
    */
   distanceBelow(px, feetY, halfW) {
     let best = Infinity;
+    const footHalf = Math.min(halfW, 7.5);
     for (const f of this.floors) {
       if (f.broken) continue;
-      if (px + halfW + 3 > f.x && px - halfW - 3 < f.x + f.w) {
+      if (px + footHalf > f.x && px - footHalf < f.x + f.w) {
         const d = f.y - feetY;
         if (d >= -2 && d < best) best = d;
       }

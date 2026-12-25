@@ -603,7 +603,7 @@ export class Renderer {
     const t = Math.max(0, 1 - bestDist / 260); // kata yaklaştıkça gölge koyulaşıp netleşir
     const rx = (5 + t * 8.5);
     const ry = (1.6 + t * 2.2);
-    const sy = bestFloor.y - camY + 1.5;
+    const sy = bestFloor.y + (bestFloor.landDip || 0) - camY + 1.5;
 
     c.save();
     c.fillStyle = `rgba(0,0,0,${(0.12 + t * 0.38).toFixed(3)})`;
@@ -623,7 +623,9 @@ export class Renderer {
     const isRunning = p.onGround && Math.abs(p.vx) > 0.35;
     const walkBob = isRunning ? -Math.abs(Math.sin(p.runPhase)) * 2.2 : 0;
     const breath = p.onGround && !isRunning ? Math.sin(performance.now() / 420) * 0.028 : 0;
-    const y = p.renderY(alpha) - camY + walkBob;
+    // Üzerinde durduğu platform inişte hafif esnediyse ayaklar platforma yapışık kalsın
+    const floorDip = p.onGround && p.groundFloor ? p.groundFloor.landDip || 0 : 0;
+    const y = p.renderY(alpha) - camY + walkBob + floorDip;
     const sq = p.squash + breath;
     const bw = p.w / sq;
     const bh = p.h * sq;
