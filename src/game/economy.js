@@ -68,6 +68,37 @@ export const AD_REWARDS = {
 // Devam edince ekranın sabit kalacağı süre (60Hz'de 120 kare = 2 saniye)
 export const CONTINUE_PAUSE_FRAMES = 120;
 
+// --- Günlük 3 mini görev havuzu (tüm ödüller tek merkezde) ---
+export const DAILY_QUEST_POOL = [
+  { id: "dive-3", name: "Buz Dalgıcı", desc: "3 kez Buz Dalışı yap", metric: "dives", target: 3, reward: 30 },
+  { id: "spring-2", name: "Yaylı Sıçrayış", desc: "2 Yaylı Buz'dan fırlatıl", metric: "springs", target: 2, reward: 30 },
+  { id: "coins-10", name: "Hazine Avı", desc: "10 coin veya altın topla", metric: "pickups", target: 10, reward: 40 },
+  { id: "wall-8", name: "Duvar Ustası", desc: "8 kez duvardan sek", metric: "wallBounces", target: 8, reward: 30 },
+  { id: "combo-10", name: "Buz Zinciri", desc: "Tek oyunda 10+ combo yap", metric: "combo10", target: 1, reward: 45 },
+  { id: "floor-30", name: "Yüksek İrtifa", desc: "Tek oyunda 30. kata ulaş", metric: "floor30", target: 1, reward: 40 },
+  { id: "daily-run", name: "Günün Meydan Okuması", desc: "1 kez Günün Kulesi oyna", metric: "dailyRuns", target: 1, reward: 35 },
+  { id: "overdrive-2", name: "Kıvılcım Zinciri", desc: "2 kez Duvar Zinciri yap", metric: "wallChains", target: 2, reward: 40 },
+  { id: "floors-60", name: "Tırmanış Maratonu", desc: "Toplam 60 kat tırman", metric: "totalFloors", target: 60, reward: 35 },
+];
+
+/** Verilen tarih için deterministik olarak 3 farklı günlük görev seçer. */
+export function dailyQuestsForDate(dateStr) {
+  let h = 2166136261 >>> 0;
+  const s = "quests:" + String(dateStr || "today");
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  const pool = [...DAILY_QUEST_POOL];
+  const chosen = [];
+  for (let i = 0; i < 3 && pool.length > 0; i++) {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    const idx = h % pool.length;
+    chosen.push(pool.splice(idx, 1)[0]);
+  }
+  return chosen;
+}
+
 /* ---------- saf hesaplama yardımcıları ---------- */
 
 /** Ulaşılan kat sayısına göre kazanılan kristal. */

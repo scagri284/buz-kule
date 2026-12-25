@@ -102,9 +102,14 @@ export function sfxLand(power) {
   tone({ freq: 140, freq2: 70, type: "sine", dur: 0.09, vol: 0.12 });
 }
 
-export function sfxWall(power) {
-  tone({ freq: 480 + power * 220, freq2: 260, type: "triangle", dur: 0.07, vol: 0.12 + power * 0.1 });
+export function sfxWall(power, chain = 1) {
+  const boost = chain >= 2 ? Math.min(chain - 1, 4) * 90 : 0;
+  tone({ freq: 480 + power * 220 + boost, freq2: 260 + boost, type: "triangle", dur: 0.08, vol: 0.12 + power * 0.1 });
   noise({ dur: 0.04, vol: 0.09, cutoff: 3200 });
+  if (chain >= 2) {
+    // Duvar Zinciri (Overdrive) kıvılcım çınlaması
+    tone({ freq: 740 + boost, freq2: 1120 + boost, type: "sine", dur: 0.11, vol: 0.12, delay: 0.02 });
+  }
 }
 
 /** tier 0 = en yüksek kademe. Yükseldikçe daha uzun arpej. */

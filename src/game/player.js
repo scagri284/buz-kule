@@ -3,7 +3,7 @@ import {
   MAX_SPEED, FRIC_GND, FRIC_AIR,
   JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, COYOTE_FRAMES,
   DROP_SPEED, DROP_BOOST_WINDOW, DROP_JUMP_BONUS, SPECIAL_FLOORS,
-  WALL_KEEP, MAX_FALL,
+  WALL_KEEP, WALL_CHAIN_WINDOW, WALL_OVERDRIVE_KEEP, MAX_FALL,
 } from "./config.js";
 
 /**
@@ -65,6 +65,8 @@ export class Player {
     this.runPhase = 0;
     this.jumpCount = 0;
     this.wallBounces = 0;
+    this.wallChain = 0;       // üst üste duvardan sekme zinciri (2+ = Overdrive)
+    this.wallChainTimer = 0;  // zincirin geçerli kalma süresi (kare)
     this.maxJumpPower = 0;
     this.jumpBuffer = 0; // yere inmeden önce basılan zıplama için kalan kare sayısı
     this.coyote = 0;     // kenardan ayrıldıktan sonra zıplama toleransı (kare)
@@ -151,26 +153,39 @@ export class Player {
     this.x += this.vx;
     this.y += this.vy;
 
-    // --- duvardan sekme: hızı koruyarak yön değiştir ---
+    // --- duvardan sekme: zincirlenirse (2+) hızı hafifçe artırır (Overdrive) ---
     const half = this.w / 2;
     if (this.x - half < WALL) {
       this.x = WALL + half;
       if (this.vx < -1.2) {
-        this.vx = -this.vx * WALL_KEEP;
+        this.wallChain = this.wallChainTimer > 0 ? this.wallChain + 1 : 1;
+        this.wallChainTimer = WALL_CHAIN_WINDOW;
+        const keep = this.wallChain >= 2 ? WALL_OVERDRIVE_KEEP : WALL_KEEP;
+        this.vx = Math.min(this.maxSpeed, -this.vx * keep);
         this.wallBounces++;
         events.wallHit = this.power;
+        events.wallChain = this.wallChain;
       } else {
         this.vx = Math.abs(this.vx) * 0.4;
       }
     } else if (this.x + half > W - WALL) {
       this.x = W - WALL - half;
       if (this.vx > 1.2) {
-        this.vx = -this.vx * WALL_KEEP;
+        this.wallChain = this.wallChainTimer > 0 ? this.wallChain + 1 : 1;
+        this.wallChainTimer = WALL_CHAIN_WINDOW;
+        const keep = this.wallChain >= 2 ? WALL_OVERDRIVE_KEEP : WALL_KEEP;
+        this.vx = -Math.min(this.maxSpeed, this.vx * keep);
         this.wallBounces++;
         events.wallHit = this.power;
+        events.wallChain = this.wallChain;
       } else {
         this.vx = -Math.abs(this.vx) * 0.4;
       }
+    }
+
+    if (this.wallChainTimer > 0) {
+      this.wallChainTimer--;
+      if (this.wallChainTimer === 0) this.wallChain = 0;
     }
 
     // --- kat çarpışması (yalnızca düşerken) ---

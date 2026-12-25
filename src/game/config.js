@@ -27,6 +27,8 @@ export const DROP_SPEED = 17.5;      // havada hızlı iniş (Buz Dalışı) dik
 export const DROP_BOOST_WINDOW = 10; // dalış inişinden sonra yaylanma bonusu penceresi (kare)
 export const DROP_JUMP_BONUS = 1.12; // dalış sonrası hemen zıplayınca ek güç çarpanı
 export const WALL_KEEP = 0.92; // duvardan sekerken korunan hız oranı
+export const WALL_CHAIN_WINDOW = 90;   // üst üste duvar sekmesi zincir penceresi (kare)
+export const WALL_OVERDRIVE_KEEP = 1.05; // 2+ duvar zincirinde hız artış çarpanı
 export const MAX_FALL = 20;
 
 // --- özel kat sabitleri ---

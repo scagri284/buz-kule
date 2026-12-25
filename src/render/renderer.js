@@ -1,4 +1,5 @@
 import { W, H, WALL } from "../game/config.js";
+import { floorY } from "../game/tower.js";
 import { drawCharacterVisual, drawTrailParticles } from "./cosmetics.js";
 
 /**
@@ -47,7 +48,58 @@ export class Renderer {
     c.fillStyle = g;
     c.fillRect(0, 0, W, H);
 
-    // paralaks yıldız/kar alanı — kameradan yavaş kayar, derinlik verir
+    const now = performance.now() / 1000;
+
+    // 1) Alaca bölgesinde dalgalanan Kuzey Işıkları (Aurora)
+    if (theme.name === "Alaca") {
+      c.save();
+      for (let b = 0; b < 2; b++) {
+        c.beginPath();
+        const baseY = 120 + b * 95;
+        c.moveTo(WALL, baseY);
+        for (let x = WALL; x <= W - WALL; x += 28) {
+          const y = baseY + Math.sin(x * 0.018 + now * (0.7 + b * 0.3) + b) * 24;
+          c.lineTo(x, y);
+        }
+        c.lineTo(W - WALL, baseY + 80);
+        c.lineTo(WALL, baseY + 80);
+        c.closePath();
+        const ag = c.createLinearGradient(0, baseY - 24, 0, baseY + 80);
+        ag.addColorStop(0, b === 0 ? "rgba(125,249,212,0.09)" : "rgba(185,174,252,0.08)");
+        ag.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = ag;
+        c.fill();
+      }
+      c.restore();
+    }
+
+    // 2) Parallax kule mimarisi — yüksek kemerli pencereler ve sütunlar (düşük kontrast)
+    const archStep = 210;
+    const archOff = ((-camY * 0.16) % archStep + archStep) % archStep;
+    c.save();
+    c.fillStyle = "rgba(255,255,255,0.025)";
+    c.strokeStyle = "rgba(255,255,255,0.05)";
+    c.lineWidth = 1;
+    // Kenar sütun gölgeleri
+    c.fillRect(WALL + 14, 0, 12, H);
+    c.fillRect(W - WALL - 26, 0, 12, H);
+    for (let ay = -archStep + archOff; ay < H + archStep; ay += archStep) {
+      // Ortada yüksek sivri kule penceresi
+      const pw = 92;
+      const ph = 112;
+      const px = W / 2 - pw / 2;
+      c.beginPath();
+      c.moveTo(px, ay + ph);
+      c.lineTo(px, ay + 42);
+      c.arc(W / 2, ay + 42, pw / 2, Math.PI, 0);
+      c.lineTo(px + pw, ay + ph);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }
+    c.restore();
+
+    // 3) Paralaks yıldız alanı
     c.fillStyle = `rgba(255,255,255,${0.08 + intensity * 0.1})`;
     const off = (camY * 0.25) % 60;
     for (let gy = -60; gy < H + 60; gy += 60) {
@@ -57,6 +109,67 @@ export class Renderer {
         c.fillRect(gx + jx * 0.9, gy - off + jy * 0.8, 2, 2);
       }
     }
+
+    // 4) Bölgeye özgü yumuşak atmosfer parçacıkları (kar / kor / toz)
+    c.save();
+    const isRed = theme.name === "Kızıl";
+    const isGold = theme.name === "Kavuk";
+    c.fillStyle = isRed
+      ? "rgba(255,155,95,0.28)"
+      : isGold
+        ? "rgba(255,215,120,0.22)"
+        : "rgba(215,245,255,0.22)";
+    for (let i = 0; i < 18; i++) {
+      const seed = i * 97 + 13;
+      const speedY = isRed ? -24 : 20; // Kızıl bölgede korlar yukarı süzülür
+      const x = WALL + ((seed * 31 + Math.sin(now * 0.8 + i) * 18) % (W - WALL * 2));
+      const rawY = (seed * 53 + now * speedY - camY * 0.35) % (H + 40);
+      const y = ((rawY + H + 40) % (H + 40)) - 20;
+      const r = 1.3 + (i % 3) * 0.6;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  /** Kule içinde oyuncunun rekor katını gösteren canlı altın eşik çizgisi. */
+  recordLine(recordFloor, broken, camY, mode = "classic") {
+    if (!recordFloor || recordFloor <= 0) return;
+    const y = floorY(recordFloor) - camY;
+    if (y < -28 || y > H + 28) return;
+
+    const c = this.ctx;
+    c.save();
+    const col = broken ? "#7ef5b5" : "#ffd166";
+
+    // Hafif altın şerit parlaklığı
+    c.fillStyle = broken ? "rgba(126,245,181,0.08)" : "rgba(255,209,102,0.09)";
+    c.fillRect(WALL, y - 6, W - WALL * 2, 12);
+
+    // Kesikli rekor çizgisi
+    c.strokeStyle = col;
+    c.globalAlpha = 0.78;
+    c.lineWidth = 1.5;
+    c.setLineDash([7, 5]);
+    c.beginPath();
+    c.moveTo(WALL + 2, y);
+    c.lineTo(W - WALL - 2, y);
+    c.stroke();
+    c.setLineDash([]);
+
+    // Sağ üstte net etiket
+    c.globalAlpha = 0.95;
+    c.font = "700 11px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    c.textAlign = "right";
+    const text = broken
+      ? "✓ REKOR GEÇİLDİ!"
+      : mode === "daily"
+        ? `★ GÜNÜN REKORU · ${recordFloor}. KAT`
+        : `★ REKOR · ${recordFloor}. KAT`;
+    c.fillStyle = col;
+    c.fillText(text, W - WALL - 6, y - 6);
+    c.restore();
   }
 
   walls(theme, camY) {
@@ -207,6 +320,36 @@ export class Renderer {
         drawPickup(c, f.pickup, camY);
       }
     }
+
+    // Havada kavisli 3'lü altın/coin yayları
+    if (tower.arcs) {
+      for (const arc of tower.arcs) {
+        const ay = arc.y - camY;
+        if (ay < -60 || ay > H + 60) continue;
+        const anyLeft = arc.items.some((p) => !p.collected);
+        if (!anyLeft) continue;
+
+        // Kavis rehber çizgisi (çok hafif altın nokta çizgi)
+        c.save();
+        c.strokeStyle = "rgba(255,215,0,0.18)";
+        c.lineWidth = 1.2;
+        c.setLineDash([4, 5]);
+        c.beginPath();
+        c.moveTo(arc.items[0].x, arc.items[0].y - camY);
+        c.quadraticCurveTo(
+          arc.items[1].x,
+          arc.items[1].y - camY - 12,
+          arc.items[2].x,
+          arc.items[2].y - camY
+        );
+        c.stroke();
+        c.restore();
+
+        for (const p of arc.items) {
+          if (!p.collected) drawPickup(c, p, camY);
+        }
+      }
+    }
   }
 
   speedLines(lines, camY) {
@@ -240,7 +383,7 @@ export class Renderer {
     drawTrailParticles(this.ctx, trail, trailId, camY, alpha);
   }
 
-  player(p, camY, alpha, cosmetics = null) {
+  player(p, camY, alpha, cosmetics = null, opts = {}) {
     const c = this.ctx;
     const x = p.renderX(alpha);
     const y = p.renderY(alpha) - camY;
@@ -266,12 +409,56 @@ export class Renderer {
     }
 
     c.scale(p.face, 1);
+    // Koşarken yatay hıza orantılı hafif öne eğilme
+    const tilt = Math.min(0.2, Math.abs(p.vx) * 0.02);
+    if (tilt > 0.01) c.rotate(tilt);
 
     const look = p.look || { body: "#e8543f", skin: "#f5c9a0", hat: "#2f6f8f", hatStyle: "cap" };
     const run = p.onGround ? Math.sin(p.runPhase) * 4 : -3;
-    drawCharacterVisual(c, look, cosmetics, bw, bh, { run, phase: p.runPhase });
+    const mood =
+      opts.mood ||
+      (p.vy > 11 && !p.diving
+        ? "falling"
+        : p.vy < -13 || opts.comboActive
+          ? "excited"
+          : p.power > 0.6
+            ? "fast"
+            : "normal");
+    const overdrive = (p.wallChain || 0) >= 2 && (p.wallChainTimer || 0) > 0;
+
+    drawCharacterVisual(c, look, cosmetics, bw, bh, {
+      run,
+      phase: p.runPhase,
+      mood,
+      overdrive,
+    });
 
     c.restore();
+
+    // Oyun başında karakterin kısa açılış repliği balonu
+    const quote = opts.openingQuote;
+    if (quote && quote.text && quote.timer > 0) {
+      const fade = Math.min(1, quote.timer / 24);
+      c.save();
+      c.globalAlpha = fade;
+      c.font = "700 12px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+      const tw = c.measureText(quote.text).width;
+      const pw = tw + 18;
+      const ph = 22;
+      const bx = Math.max(WALL + 6, Math.min(W - WALL - pw - 6, x - pw / 2));
+      const by = y - bh - 26;
+      c.fillStyle = "rgba(11,26,42,0.88)";
+      roundRect(c, bx, by, pw, ph, 9);
+      c.fill();
+      c.strokeStyle = "rgba(168,229,240,0.45)";
+      c.lineWidth = 1;
+      c.stroke();
+      c.fillStyle = "#ffd98a";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(quote.text, bx + pw / 2, by + ph / 2 + 0.5);
+      c.restore();
+    }
   }
 
   dangerBand() {

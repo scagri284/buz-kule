@@ -137,6 +137,22 @@ function makeFloor(n, prevFloor = null, rng = Math.random) {
   };
 }
 
+/** İki kat arasında havada kavis şeklinde dizili 3'lü altın/coin yayını üretir. */
+function makeAerialArc(n, rng) {
+  if (n < 6 || n % 7 !== 0) return null;
+  const cx = WALL + 72 + rng() * (W - WALL * 2 - 144);
+  const baseY = floorY(n) - GAP * 0.55;
+  const dir = rng() < 0.5 ? 1 : -1;
+  const span = 52;
+  const peak = 26;
+  const items = [
+    { type: "coin", x: cx - span * dir, y: baseY, r: 7.5, collected: false, phase: rng() * 6 },
+    { type: "gold", x: cx, y: baseY - peak, r: 9, collected: false, phase: rng() * 6 },
+    { type: "coin", x: cx + span * dir, y: baseY, r: 7.5, collected: false, phase: rng() * 6 },
+  ];
+  return { n, y: baseY, items };
+}
+
 export class Tower {
   constructor() {
     this.rng = Math.random;
@@ -147,6 +163,7 @@ export class Tower {
   reset(seed = null) {
     this.seed = seed;
     this.rng = seed !== null ? mulberry32(seed) : Math.random;
+    this.arcs = [];
     this.floors = [
       {
         n: 0, x: 0, prevX: 0, w: W, y: GROUND_Y,
@@ -156,6 +173,8 @@ export class Tower {
     ];
     for (let i = 1; i <= 24; i++) {
       this.floors.push(makeFloor(i, this.floors[this.floors.length - 1], this.rng));
+      const arc = makeAerialArc(i, this.rng);
+      if (arc) this.arcs.push(arc);
     }
   }
 
@@ -164,12 +183,18 @@ export class Tower {
     let top = this.floors[this.floors.length - 1];
     let guard = 0;
     while (top.y > camY - 300 && guard < 40) {
-      this.floors.push(makeFloor(top.n + 1, top, this.rng));
+      const nextN = top.n + 1;
+      this.floors.push(makeFloor(nextN, top, this.rng));
+      const arc = makeAerialArc(nextN, this.rng);
+      if (arc) this.arcs.push(arc);
       top = this.floors[this.floors.length - 1];
       guard++;
     }
     while (this.floors.length > 2 && this.floors[0].y > camY + H + 240) {
       this.floors.shift();
+    }
+    while (this.arcs.length > 0 && this.arcs[0].y > camY + H + 240) {
+      this.arcs.shift();
     }
   }
 
@@ -275,19 +300,29 @@ export class Tower {
   }
 
   /**
-   * Oyuncunun değdiği toplanabilir coin veya altını alır.
+   * Oyuncunun değdiği blok veya havadaki 3'lü kavis ödülünü alır.
    * Aynı ödül asla iki kez toplanamaz.
    */
   collectPickup(px, py, halfW, halfH) {
     for (const f of this.floors) {
       const p = f.pickup;
       if (!p || p.collected) continue;
-      // Oyuncu kutusu ile dairesel coin arasında cömert ve doğal temas kontrolü
       const dx = Math.abs(px - p.x);
       const dy = Math.abs(py - p.y);
       if (dx <= halfW + p.r + 3 && dy <= halfH + p.r + 3) {
         p.collected = true;
-        return { type: p.type, x: p.x, y: p.y, floorN: f.n };
+        return { type: p.type, x: p.x, y: p.y, floorN: f.n, aerial: false };
+      }
+    }
+    for (const arc of this.arcs) {
+      for (const p of arc.items) {
+        if (p.collected) continue;
+        const dx = Math.abs(px - p.x);
+        const dy = Math.abs(py - p.y);
+        if (dx <= halfW + p.r + 5 && dy <= halfH + p.r + 5) {
+          p.collected = true;
+          return { type: p.type, x: p.x, y: p.y, floorN: arc.n, aerial: true };
+        }
       }
     }
     return null;

@@ -42,6 +42,7 @@ let settingsNotice = "";    // ayarlar ekranında kısa bilgi metni
 let dailyBanner = null;     // yeni gün açılışında gösterilen günlük ödül bilgisi
 let lastRunCrystals = null; // son oyunda kazanılan kristal dökümü
 let shopTab = SLOTS.ACCESSORY; // mağazada aktif sekme
+let rewardsTab = "quests";     // ödüller ekranında aktif sekme (quests | achievements)
 let shopConfirmItem = null;    // satın alma onayı bekleyen kozmetik
 let shopNotice = "";           // mağaza ekranı durum mesajı
 let ageInput = "";             // yaş ekranında geçici girilen rakamlar (kaydedilmez!)
@@ -140,9 +141,13 @@ const world = new World({
     audio.sfxLand(power);
     platform.haptic.land();
   },
-  wall(power) {
-    audio.sfxWall(power);
+  wall(power, chain) {
+    audio.sfxWall(power, chain);
     platform.haptic.wall();
+  },
+  newRecord() {
+    audio.sfxRecord();
+    platform.haptic.combo(4);
   },
   comboTier(tier) {
     audio.sfxCombo(tier.index, COMBO_TIERS.length);
@@ -242,7 +247,9 @@ function startGame(mode = "classic") {
   world.setCharacter(getCharacter(store.character()));
   world.setCosmetics(store.equippedCosmetics());
   // Öğretici yalnızca klasik moddaki ilk oyunda, bir kez
-  world.start(mode === "classic" && !store.tutorialDone(), { mode });
+  const recordFloor =
+    mode === "daily" ? store.dailyTowerStatus().bestFloor : store.stats().bestFloor;
+  world.start(mode === "classic" && !store.tutorialDone(), { mode, recordFloor });
   screen = "game";
   lastRun = null;
   lastUnlocks = [];
@@ -562,6 +569,11 @@ function doAction(action) {
   }
   if (action === "achievements") {
     screen = "achievements";
+    rewardsTab = "quests";
+    return;
+  }
+  if (action.startsWith("rewards-tab:")) {
+    rewardsTab = action.slice(12);
     return;
   }
   if (action === "shop") {
@@ -843,12 +855,20 @@ function render(alpha) {
 
   renderer.backdrop(world.theme, world.camY, world.intensity);
   renderer.walls(world.theme, world.camY);
-  // Kozmetik izi katlardan önce çizilir ki platformları görmeyi zorlaştırmasın
+  // Canlı rekor çizgisi ve kozmetik izi katlardan önce çizilir (platformları kapatmaz)
+  if (screen === "game") {
+    renderer.recordLine(world.recordFloor, world.recordBroken, world.camY, world.mode);
+  }
   renderer.trail(world.trail, world.cosmetics.trail, world.camY, alpha);
   renderer.floors(world.tower, world.theme, world.camY);
   renderer.speedLines(world.speedLines, world.camY);
   renderer.particles(world.particles, world.camY, alpha);
-  if (world.state !== STATE.DEAD) renderer.player(world.player, world.camY, alpha, world.cosmetics);
+  if (world.state !== STATE.DEAD) {
+    renderer.player(world.player, world.camY, alpha, world.cosmetics, {
+      comboActive: world.combo.active,
+      openingQuote: screen === "game" && world.state === STATE.PLAY ? world.openingQuote : null,
+    });
+  }
   renderer.dangerBand();
   renderer.popups(world.popups);
 
@@ -869,7 +889,13 @@ function render(alpha) {
   } else if (screen === "characters") {
     regions = drawCharacters(c, { stats: st, selectedId: store.character() });
   } else if (screen === "achievements") {
-    regions = drawAchievements(c, { unlockedIds: store.achievements(), stats: st });
+    regions = drawAchievements(c, {
+      unlockedIds: store.achievements(),
+      stats: st,
+      dailyQuests: store.dailyQuestList(),
+      tab: rewardsTab,
+      crystals: crystalAnim.shown,
+    });
   } else if (screen === "shop") {
     regions = drawShop(c, {
       crystals: crystalAnim.shown,
@@ -884,12 +910,15 @@ function render(alpha) {
       hideRealMoney: !canShowRealMoney(store.ageGroup()),
     });
   } else if (screen === "menu") {
+    const quests = store.dailyQuestList();
+    const openQuests = quests.filter((q) => !q.done).length;
     regions = drawMenu(c, {
       stats: st,
       isTouch,
       crystals: crystalAnim.shown,
       dailyBanner,
       dailyTower: store.dailyTowerStatus(),
+      openQuests,
     });
   } else if (world.state === STATE.PAUSED) {
     regions = drawPause(c, { world });

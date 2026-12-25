@@ -267,10 +267,18 @@ export function drawCharacterVisual(
   bh = 30,
   opts = {}
 ) {
-  const { run = 0, phase = 0, showShadow = true } = opts;
+  const { run = 0, phase = 0, showShadow = true, mood = "normal", overdrive = false } = opts;
   const costumeId = cosmetics?.costume || null;
   const accessoryId = cosmetics?.accessory || null;
   const replacesHat = accessoryId === "yesil-bere" || accessoryId === "penguen-sapkasi";
+
+  // Duvar Zinciri (Overdrive) aktifken hafif altın-buz parıltısı
+  if (overdrive) {
+    c.fillStyle = "rgba(255,215,0,.22)";
+    c.beginPath();
+    c.ellipse(0, -bh * 0.05, bw * 0.85, bh * 0.68, 0, 0, Math.PI * 2);
+    c.fill();
+  }
 
   if (showShadow) {
     c.fillStyle = "rgba(0,0,0,.35)";
@@ -308,11 +316,52 @@ export function drawCharacterVisual(
     if (!drewCostumeHat) drawBaseHat(c, look, bw, bh);
   }
 
-  // Göz (kar gözlüğü takılıysa cam üstte kalır)
+  // Canlı yüz ifadesi (hızlı, heyecanlı, düşüş, normal)
+  const ex = bw * 0.18;
+  const ey = -bh * 0.3;
   c.fillStyle = "#12263a";
-  c.beginPath();
-  c.arc(bw * 0.18, -bh * 0.3, 2.1, 0, Math.PI * 2);
-  c.fill();
+  if (mood === "falling") {
+    // Şaşkın göz + minik O ağız
+    c.beginPath();
+    c.arc(ex, ey, 2.7, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(ex + 0.6, ey - 0.7, 0.9, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#12263a";
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.arc(ex + 0.5, ey + 5.2, 1.8, 0, Math.PI * 2);
+    c.stroke();
+  } else if (mood === "excited") {
+    // Parlak heyecanlı göz + gülümseme
+    c.beginPath();
+    c.arc(ex, ey, 2.4, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(ex + 0.7, ey - 0.7, 0.9, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#12263a";
+    c.lineWidth = 1.3;
+    c.beginPath();
+    c.arc(ex, ey + 3.6, 2.6, 0.15, Math.PI - 0.15);
+    c.stroke();
+  } else {
+    c.beginPath();
+    c.arc(ex, ey, 2.1, 0, Math.PI * 2);
+    c.fill();
+    if (mood === "fast") {
+      // Hızlı koşuda kararlı kaş çizgisi
+      c.strokeStyle = "#12263a";
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(ex - 2.6, ey - 3.6);
+      c.lineTo(ex + 2.6, ey - 2.4);
+      c.stroke();
+    }
+  }
 
   // Aksesuar en üstte çizilir
   if (accessoryId) drawAccessory(c, accessoryId, bw, bh, phase);

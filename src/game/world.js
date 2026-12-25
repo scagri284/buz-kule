@@ -93,6 +93,19 @@ export class World {
     this.goldsCollected = 0;
     this.continued = false;        // bu oyunda devam hakkı kullanıldı mı (en fazla 1)
     this.continueFreezeFrames = 0; // devam sonrası ekran kaymama süresi (kare)
+    this.recordFloor = Math.max(0, Math.floor(Number(opts.recordFloor) || 0));
+    this.recordBroken = false;     // canlı rekor çizgisi geçildi mi
+    this.openingQuote = {
+      text: this.character?.quote || "",
+      timer: this.character?.quote ? 96 : 0, // ~1.6 sn karakter açılış repliği
+    };
+    // Günlük görevler için oyun içi sayaçlar
+    this.questMetrics = {
+      dives: 0,
+      springs: 0,
+      wallChains: 0,
+      combo10: 0,
+    };
   }
 
   start(withTutorial = false, opts = {}) {
@@ -111,6 +124,7 @@ export class World {
   /** Biten bir combo'nun puanını ve kristal ödülünü bir kez işler. */
   bankCombo(bonus, showScorePopup = false) {
     const closed = this.combo.closedFloors || 0;
+    if (closed >= 10) this.questMetrics.combo10++;
     if (bonus > 0) this.score += bonus;
     const reward = comboCrystals(closed);
     if (reward > 0) {
@@ -187,6 +201,10 @@ export class World {
       pickupCrystals: pickupEarned,
       coinsCollected: this.coinsCollected,
       goldsCollected: this.goldsCollected,
+      dives: this.questMetrics.dives,
+      springs: this.questMetrics.springs,
+      wallChains: this.questMetrics.wallChains,
+      combo10: this.questMetrics.combo10,
       crystals: floorEarned + comboEarned + pickupEarned,
     });
   }
@@ -202,6 +220,7 @@ export class World {
       return;
     }
     this.frames++;
+    if (this.openingQuote.timer > 0) this.openingQuote.timer--;
 
     // Kayar katları ilerlet ve süresi dolan çatlak buzları kır
     const brokenFloors = this.tower.update();
@@ -213,6 +232,7 @@ export class World {
     const ev = {
       jumped: null,
       wallHit: null,
+      wallChain: 0,
       landedOn: null,
       landPower: 0,
       dived: false,
@@ -231,6 +251,7 @@ export class World {
       this.on.jump?.(ev.jumped);
     }
     if (ev.dived) {
+      this.questMetrics.dives++;
       this.particles.burst(this.player.x, this.player.y, "#a8e5f0", 7);
       this.on.dive?.();
     }
@@ -239,14 +260,25 @@ export class World {
       this.particles.burst(this.player.x, this.player.y + this.player.h / 2, "#cdf2fa", 10);
     }
     if (ev.wallHit !== null) {
-      this.shake = Math.max(this.shake, ev.wallHit * 4.2);
-      this.particles.burst(this.player.x, this.player.y, this.theme.ice[2], 5);
-      this.on.wall?.(ev.wallHit);
+      const overdrive = (ev.wallChain || 0) >= 2;
+      this.shake = Math.max(this.shake, ev.wallHit * (overdrive ? 5.8 : 4.2));
+      this.particles.burst(
+        this.player.x,
+        this.player.y,
+        overdrive ? "#ffd700" : this.theme.ice[2],
+        overdrive ? 12 : 5
+      );
+      if (overdrive) {
+        this.questMetrics.wallChains++;
+        this.popups.add(`DUVAR ZİNCİRİ x${ev.wallChain}`, "#ffd98a", false);
+      }
+      this.on.wall?.(ev.wallHit, ev.wallChain || 1);
     }
     if (ev.landedOn) {
       this.handleLanding(ev.landedOn, ev.landPower);
     }
     if (ev.springHit) {
+      this.questMetrics.springs++;
       this.shake = Math.max(this.shake, 4.5);
       this.particles.burst(this.player.x, ev.springHit.y, "#ffd966", 14);
       this.popups.add("YAYLI!", "#ffd966", false);
@@ -360,6 +392,19 @@ export class World {
     if (floor.n > this.maxFloor) {
       this.score += floor.n - this.maxFloor;
       this.maxFloor = floor.n;
+
+      // Canlı rekor çizgisi geçildiği an kutlama patlaması
+      if (this.recordFloor > 0 && !this.recordBroken && this.maxFloor > this.recordFloor) {
+        this.recordBroken = true;
+        this.particles.burst(this.player.x, this.player.y, "#ffd700", 16);
+        this.particles.burst(this.player.x, this.player.y, "#a8e5f0", 10);
+        this.popups.add(
+          this.mode === "daily" ? "GÜNÜN REKORU!" : "YENİ REKOR!",
+          "#ffd700",
+          true
+        );
+        this.on.newRecord?.(this.maxFloor);
+      }
 
       const th = themeFor(this.maxFloor);
       if (th.name !== this.themeName) {

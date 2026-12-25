@@ -1,5 +1,6 @@
 import {
   dailyRewardForStreak,
+  dailyQuestsForDate,
   AGE_GROUPS,
   classifyAgeGroup,
   dailyAdLimitFor,
@@ -81,6 +82,12 @@ const DEFAULTS = {
     bestScore: 0,
     attempts: 0,
   },
+  // Günlük 3 mini görev ilerleme ve ödül kaydı
+  dailyQuests: {
+    date: null,
+    progress: {}, // { [questId]: sayi }
+    claimed: [],  // bugün ödülü ödenmiş görev id'leri
+  },
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -144,6 +151,15 @@ function normalizeCache() {
   cache.ads.shopCrystalsToday = Math.max(0, Math.floor(Number(cache.ads.shopCrystalsToday) || 0));
   if (!cache.dailyTower || typeof cache.dailyTower !== "object") {
     cache.dailyTower = { date: null, bestFloor: 0, bestScore: 0, attempts: 0 };
+  }
+  if (!cache.dailyQuests || typeof cache.dailyQuests !== "object") {
+    cache.dailyQuests = { date: null, progress: {}, claimed: [] };
+  }
+  if (!cache.dailyQuests.progress || typeof cache.dailyQuests.progress !== "object") {
+    cache.dailyQuests.progress = {};
+  }
+  if (!Array.isArray(cache.dailyQuests.claimed)) {
+    cache.dailyQuests.claimed = [];
   }
 }
 
@@ -504,6 +520,12 @@ export function finalizeRun(runOverride = null) {
   const fresh = evalAchievements(cache.stats, cache.achievements, run);
   if (fresh.length) grantAchievements(fresh.map((a) => a.id));
 
+  // Günlük 3 mini görevi güncelle ve tamamlananların kristal ödülünü tekil olarak öde
+  const questRes = updateDailyQuestsFromRun(run, run.dailyDate || today());
+  if (questRes.questCrystals > 0) {
+    grant = { ...grant, balance: crystals(), questCrystals: questRes.questCrystals };
+  }
+
   cache.pendingRun = null;
   save();
 
@@ -511,7 +533,13 @@ export function finalizeRun(runOverride = null) {
     committed: true,
     lastRun,
     grant,
-    unlocks: [...chars.map((c) => c.name), ...fresh.map((a) => a.name)],
+    questCrystals: questRes.questCrystals,
+    completedQuests: questRes.completed,
+    unlocks: [
+      ...chars.map((c) => c.name),
+      ...fresh.map((a) => a.name),
+      ...questRes.completed.map((q) => `${q.name} (+${q.reward}◆)`),
+    ],
     run,
   };
 }
@@ -604,6 +632,62 @@ export function dailyTowerStatus(now = today()) {
     save();
   }
   return cache.dailyTower;
+}
+
+/** Bugünün 3 mini görevini ilerleme ve tamamlanma durumuyla döndürür. */
+export function dailyQuestList(now = today()) {
+  if (cache.dailyQuests.date !== now) {
+    cache.dailyQuests = { date: now, progress: {}, claimed: [] };
+    save();
+  }
+  return dailyQuestsForDate(now).map((q) => {
+    const value = Math.min(q.target, Math.max(0, Math.floor(cache.dailyQuests.progress[q.id] || 0)));
+    const done = cache.dailyQuests.claimed.includes(q.id);
+    return { ...q, value, done };
+  });
+}
+
+/**
+ * Biten bir oyunun metriklerini bugünün 3 görevine işler.
+ * Yeni tamamlanan her görevin kristal ödülünü tekil anahtarla yalnızca bir kez verir.
+ */
+export function updateDailyQuestsFromRun(run, now = today()) {
+  const list = dailyQuestList(now);
+  const completed = [];
+  let questCrystals = 0;
+
+  const incMap = {
+    dives: run.dives || 0,
+    springs: run.springs || 0,
+    pickups: (run.coinsCollected || 0) + (run.goldsCollected || 0),
+    wallBounces: run.wallBounces || 0,
+    combo10: (run.combo10 || 0) > 0 || (run.combo || 0) >= 10 ? 1 : 0,
+    floor30: (run.floor || 0) >= 30 ? 1 : 0,
+    dailyRuns: run.mode === "daily" ? 1 : 0,
+    wallChains: run.wallChains || 0,
+    totalFloors: run.floor || 0,
+  };
+
+  for (const q of list) {
+    if (q.done) continue;
+    const add = Math.max(0, Math.floor(incMap[q.metric] || 0));
+    if (add <= 0) continue;
+    const next = Math.min(q.target, q.value + add);
+    cache.dailyQuests.progress[q.id] = next;
+    if (next >= q.target) {
+      const rewardKey = `quest:${now}:${q.id}`;
+      const grant = addCrystals(q.reward, rewardKey);
+      cache.dailyQuests.claimed.push(q.id);
+      if (grant.granted) {
+        questCrystals += grant.added;
+        completed.push(q);
+      }
+    }
+  }
+  if (completed.length > 0 || Object.values(incMap).some((v) => v > 0)) {
+    save();
+  }
+  return { completed, questCrystals };
 }
 
 /** Bir oyunun sonucunu kaydeder, yeni rekor olup olmadığını döndürür. */

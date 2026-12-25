@@ -141,7 +141,7 @@ export function drawCrystalBadge(c, x, y, amount, align = "right") {
 
 /* ================= MENÜ ================= */
 
-export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, dailyTower = null }) {
+export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, dailyTower = null, openQuests = 0 }) {
   const regions = [];
   veil(c, 0.8);
 
@@ -218,7 +218,16 @@ export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, 
   button(c, regions, { x: W / 2 + 4, y: by + 98, w: 98, h: 38, label: "MAĞAZA", action: "shop", accent: true, small: true });
   button(c, regions, { x: W / 2 - bw / 2, y: by + 144, w: 64, h: 34, label: "AYAR", action: "settings", small: true });
   button(c, regions, { x: W / 2 - 32, y: by + 144, w: 64, h: 34, label: "SKOR", action: "scores", small: true });
-  button(c, regions, { x: W / 2 + 38, y: by + 144, w: 64, h: 34, label: "ÖDÜL", action: "achievements", small: true });
+  button(c, regions, {
+    x: W / 2 + 38,
+    y: by + 144,
+    w: 64,
+    h: 34,
+    label: openQuests > 0 ? `ÖDÜL·${openQuests}` : "ÖDÜL",
+    action: "achievements",
+    accent: openQuests > 0,
+    small: true,
+  });
 
   c.globalAlpha = blink();
   c.fillStyle = COLOR.goldHot;
@@ -501,24 +510,106 @@ export function drawCharacters(c, { stats, selectedId }) {
   return regions;
 }
 
-/* ================= BAŞARIMLAR ================= */
+/* ================= ÖDÜLLER: GÜNLÜK GÖREVLER + BAŞARIMLAR ================= */
 
-export function drawAchievements(c, { unlockedIds, stats }) {
+export function drawAchievements(c, { unlockedIds, stats, dailyQuests = [], tab = "quests", crystals = 0 }) {
   const regions = [];
   veil(c, 0.92);
 
-  c.textAlign = "center";
+  c.textAlign = "left";
   c.fillStyle = COLOR.ice;
   c.font = `20px ${DISPLAY}`;
-  c.fillText("BAŞARIMLAR", W / 2, H * 0.09);
+  c.fillText("ÖDÜLLER", 24, 40);
+  drawCrystalBadge(c, W - 22, 18, crystals, "right");
 
-  c.fillStyle = COLOR.gold;
-  c.font = `700 14px ${FONT}`;
-  c.fillText(`${unlockedIds.length} / ${ACHIEVEMENTS.length}`, W / 2, H * 0.09 + 20);
+  // 2 sekme: GÜNLÜK GÖREVLER / BAŞARIMLAR
+  button(c, regions, {
+    x: 24,
+    y: 54,
+    w: 170,
+    h: 32,
+    label: "GÜNLÜK GÖREVLER",
+    action: "rewards-tab:quests",
+    accent: tab === "quests",
+    small: true,
+  });
+  button(c, regions, {
+    x: 206,
+    y: 54,
+    w: 170,
+    h: 32,
+    label: `BAŞARIM (${unlockedIds.length}/${ACHIEVEMENTS.length})`,
+    action: "rewards-tab:achievements",
+    accent: tab === "achievements",
+    small: true,
+  });
 
+  if (tab === "quests") {
+    c.textAlign = "center";
+    c.fillStyle = COLOR.dim;
+    c.font = `600 13px ${FONT}`;
+    c.fillText("Her gün 3 yeni görev — tamamladığın an kristal hesabına geçer", W / 2, 112);
+
+    const x = 24;
+    const w = W - 48;
+    let y = 132;
+    const cardH = 114;
+
+    for (const q of dailyQuests) {
+      c.fillStyle = q.done ? "rgba(126,245,181,0.10)" : "rgba(255,255,255,0.045)";
+      roundRect(c, x, y, w, cardH, 12);
+      c.fill();
+      c.strokeStyle = q.done ? "rgba(126,245,181,0.55)" : "rgba(168,229,240,0.18)";
+      c.lineWidth = q.done ? 1.6 : 1;
+      c.stroke();
+
+      c.textAlign = "left";
+      c.fillStyle = q.done ? "#7ef5b5" : COLOR.text;
+      c.font = `700 17px ${FONT}`;
+      c.fillText((q.done ? "✓ " : "") + q.name, x + 14, y + 28);
+
+      // Sağ üstte kristal ödülü
+      c.textAlign = "right";
+      c.fillStyle = q.done ? "#7ef5b5" : COLOR.goldHot;
+      c.font = `700 14px ${FONT}`;
+      c.fillText(q.done ? "ALINDI" : `+${q.reward} KRİSTAL`, x + w - 14, y + 27);
+
+      c.textAlign = "left";
+      c.fillStyle = COLOR.dim;
+      c.font = `600 13px ${FONT}`;
+      c.fillText(q.desc, x + 14, y + 50);
+
+      // İlerleme çubuğu
+      const barX = x + 14;
+      const barY = y + 72;
+      const barW = w - 28;
+      const barH = 10;
+      const pct = Math.min(1, q.target > 0 ? q.value / q.target : 0);
+      c.fillStyle = "rgba(255,255,255,0.10)";
+      roundRect(c, barX, barY, barW, barH, 5);
+      c.fill();
+      if (pct > 0) {
+        c.fillStyle = q.done ? "#7ef5b5" : COLOR.gold;
+        roundRect(c, barX, barY, Math.max(10, barW * pct), barH, 5);
+        c.fill();
+      }
+
+      c.textAlign = "right";
+      c.fillStyle = COLOR.ice;
+      c.font = `700 12px ${FONT}`;
+      c.fillText(`${q.value} / ${q.target}`, x + w - 14, y + 99);
+
+      y += cardH + 14;
+    }
+
+    button(c, regions, { x: W / 2 - 95, y: H - 58, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+    return regions;
+  }
+
+  // BAŞARIMLAR sekmesi
   const x = 26;
   const w = W - 52;
-  let y = H * 0.16;
+  let y = 102;
   const rowH = 40;
 
   for (const a of ACHIEVEMENTS) {

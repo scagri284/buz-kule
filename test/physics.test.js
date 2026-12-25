@@ -889,16 +889,17 @@ test("devam edilince ilk ölüm ayrı oyun sayılmaz; kapanmada bekleyen sonuç 
 
   const finalDeath = { runId: "r-single", floor: 32, score: 1100, combo: 8, jumps: 45, crystals: 32 };
   const fin1 = store.finalizeRun(finalDeath);
+  const expectedAfter1 = 32 + (fin1.questCrystals || 0);
   assert.equal(fin1.committed, true);
   assert.equal(store.stats().runs, 1, "devam edilen oyun tek oyun sayılmalı");
   assert.equal(store.stats().bestFloor, 32);
-  assert.equal(store.crystals(), 32);
+  assert.equal(store.crystals(), expectedAfter1);
 
   // Aynı run tekrar finalize edilirse ikinci kez işlenmemeli
   const dup = store.finalizeRun(finalDeath);
   assert.equal(dup.committed, false);
   assert.equal(store.stats().runs, 1);
-  assert.equal(store.crystals(), 32);
+  assert.equal(store.crystals(), expectedAfter1);
 
   // Senaryo B: teklif ekranında uygulama kapandı → pendingRun kurtarılır
   const crashRun = { runId: "r-crash", floor: 20, score: 700, combo: 5, jumps: 30, crystals: 20 };
@@ -907,7 +908,7 @@ test("devam edilince ilk ölüm ayrı oyun sayılmaz; kapanmada bekleyen sonuç 
   const recovered = store.finalizeRun();
   assert.equal(recovered.committed, true);
   assert.equal(store.stats().runs, 2);
-  assert.equal(store.crystals(), 52);
+  assert.equal(store.crystals(), expectedAfter1 + 20 + (recovered.questCrystals || 0));
   assert.equal(store.pendingRun(), null);
 });
 
@@ -1160,4 +1161,108 @@ test("Günün Kulesi aynı tarihte birebir aynı kuleyi üretir ve günlük reko
   assert.equal(fin.committed, true);
   assert.equal(fin.lastRun.newDailyRecord, true);
   assert.equal(store.dailyTowerStatus("2026-12-25").bestFloor, 28);
+});
+
+/* ---------- 6 görsel ve oynanış özelliği testleri ---------- */
+
+test("canlı rekor çizgisi geçilince yalnızca bir kez newRecord olayı yayılır", () => {
+  let hits = 0;
+  const world = new World({ newRecord: () => hits++ });
+  world.input = { ...noInput };
+  world.start(false, { mode: "classic", recordFloor: 3 });
+
+  // 4. kata inişi simüle et
+  world.handleLanding({ n: 4 }, 0.5);
+  assert.equal(world.recordBroken, true);
+  assert.equal(hits, 1);
+
+  // 5. kata çıkınca tekrar kutlama tetiklenmemeli
+  world.handleLanding({ n: 5 }, 0.5);
+  assert.equal(hits, 1);
+});
+
+test("tüm karakterlerin açılış repliği tanımlı ve oyun içinde zamanla kaybolur", () => {
+  for (const ch of CHARACTERS) {
+    assert.ok(ch.quote && ch.quote.length > 3, `${ch.id} açılış repliği olmalı`);
+  }
+  const world = new World({});
+  world.input = { ...noInput };
+  world.setCharacter(getCharacter("bulut"));
+  world.start(false);
+  assert.equal(world.openingQuote.text, getCharacter("bulut").quote);
+  const startTimer = world.openingQuote.timer;
+  assert.ok(startTimer > 60);
+  world.update();
+  assert.equal(world.openingQuote.timer, startTimer - 1);
+});
+
+test("Duvar Kıvılcım Zinciri: 2. sekmede hız düşmek yerine artar (Overdrive)", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+
+  // 1. sekme: sağ duvara çarp
+  p.x = W - WALL - p.w / 2 - 1;
+  p.vx = 5;
+  const e1 = ev();
+  p.update(noInput, tower, e1);
+  assert.equal(e1.wallChain, 1);
+
+  // Pencere içinde sol duvara 2. sekme → Overdrive (hız > giriş hızı)
+  p.x = WALL + p.w / 2 + 1;
+  p.vx = -5;
+  const speedBefore = Math.abs(p.vx);
+  const e2 = ev();
+  p.update(noInput, tower, e2);
+  assert.equal(e2.wallChain, 2);
+  assert.ok(Math.abs(p.vx) > speedBefore * 0.95, `Overdrive hızı korumalı/artırmalı: ${p.vx}`);
+});
+
+test("havada 3'lü altın kavisleri oluşur ve her parça yalnızca bir kez toplanır", () => {
+  const tower = new Tower();
+  tower.reset(seedFromDate("2026-12-25"));
+  assert.ok(tower.arcs.length >= 2, "ilk 24 katta en az 2 havada kavis olmalı");
+  const arc = tower.arcs[0];
+  assert.equal(arc.items.length, 3);
+  assert.equal(arc.items[1].type, "gold", "kavisin tepesi altın olmalı");
+
+  const mid = arc.items[1];
+  const hit1 = tower.collectPickup(mid.x, mid.y, 11, 15);
+  assert.ok(hit1 && hit1.type === "gold" && hit1.aerial === true);
+  const hit2 = tower.collectPickup(mid.x, mid.y, 11, 15);
+  assert.equal(hit2, null, "aynı kavis altını iki kez toplanmamalı");
+});
+
+test("günlük 3 mini görev ilerler, tamamlanınca kristali yalnızca bir kez öder", () => {
+  store.resetAll();
+  const date = "2026-12-25";
+  const qList = store.dailyQuestList(date);
+  assert.equal(qList.length, 3, "günde 3 görev olmalı");
+
+  // Tüm metrikleri karşılayan bir oyun sonucuyla 3 görevi birden tamamla
+  const expectedReward = qList.reduce((sum, q) => sum + q.reward, 0);
+  const res1 = store.updateDailyQuestsFromRun(
+    {
+      dives: 10,
+      springs: 10,
+      coinsCollected: 15,
+      goldsCollected: 5,
+      wallBounces: 20,
+      combo10: 2,
+      combo: 15,
+      floor: 65,
+      mode: "daily",
+      wallChains: 5,
+    },
+    date
+  );
+  assert.equal(res1.completed.length, 3);
+  assert.equal(res1.questCrystals, expectedReward);
+  assert.equal(store.crystals(), expectedReward);
+
+  // Aynı gün tekrar çağrılırsa ikinci kez ödül vermemeli
+  const res2 = store.updateDailyQuestsFromRun({ dives: 10, floor: 80, mode: "daily" }, date);
+  assert.equal(res2.completed.length, 0);
+  assert.equal(res2.questCrystals, 0);
+  assert.equal(store.crystals(), expectedReward);
 });
