@@ -1,20 +1,38 @@
-# Buz Kule — Godot 4 Taşıma İskeleti
+# Buz Kule — Godot sürümü
 
-Bu klasör, mevcut JavaScript (`v0.5.0`) oyununu **Godot 4 (GDScript)** ortamına taşırken temiz bir başlangıç noktası olarak hazırlanmıştır.
+Oyunun tamamı Godot 4.8 (GDScript, GL Compatibility) ile çalışır. Kurallar, web
+sürümüyle (`../src`) aynıdır: aynı tarihte aynı Günün Kulesi, aynı girdilerle aynı sonuç.
 
-## Nasıl Açılır?
-1. Godot 4.3+ editörünü aç.
-2. **Import** (İçe Aktar) → `godot/project.godot` dosyasını seç.
-3. `F5` ile başlangıç sahnesini çalıştırabilirsin.
+## Çalıştırma
 
-## JS → Godot 4 Eşleme Tablosu
+1. Godot 4.8'i aç, **Import** ile bu klasördeki `project.godot` dosyasını seç.
+2. **F5** ile oyunu başlat.
 
-| JS Dosyası (`src/`) | Godot 4 Karşılığı (`godot/`) | Durum |
-|---|---|---|
-| `src/game/config.js` + `characters.js` | `autoload/config.gd` | Hazır |
-| `src/game/economy.js` | `autoload/economy.gd` | Hazır |
-| `src/core/storage.js` | `autoload/save_manager.gd` | Hazır |
-| `src/game/player.js` | `scripts/player.gd` | Çekirdek fizik hazır |
-| `src/game/tower.js` + `combo.js` + `world.js` | `scenes/Tower.tscn`, `scripts/world.gd` | Sıradaki adım |
-| `src/render/hud.js` + `src/ui/screens.js` | `CanvasLayer` + `Control` sahneleri | Sıradaki adım |
-| `src/core/ads.js` + `purchases.js` | AdMob / Play Billing eklentisi | Mağaza aşaması |
+## Testler
+
+İlk seferde projeyi editörde bir kez aç (dosyalar içe aktarılsın), sonra:
+
+```
+godot --headless --path godot -s tests/run.gd
+```
+
+## Yapı
+
+| Yer | İçerik |
+| --- | --- |
+| `scripts/main.gd` | Ekran akışı, sabit 60 Hz döngü, çizim sırası, girdi |
+| `scripts/game/` | Oyun kuralları: fizik, kule, combo, ekonomi, görevler |
+| `scripts/render/` | Çizim. `cv.gd` yol/gradyan/yazı araç kutusu, gerisi onu kullanır |
+| `scripts/ui/screens.gd` | Menü, mağaza, ayarlar ve diğer ekranlar |
+| `scripts/core/` | Kayıt, ses üretimi, girdi, reklam, satın alma, paylaşım kartı |
+| `tests/` | Oyun kuralları testleri |
+
+Kayıt `user://save.json` dosyasındadır; web sürümünün kaydı buraya taşınmaz.
+
+## Henüz bağlı olmayanlar
+
+- **Reklam ve ödeme:** hata ayıklama derlemesinde test penceresi açılır, yayın
+  derlemesinde ödül vermeden "bağlı değil" der. Gerçek servisler `ads.gd` ve
+  `purchases.gd` dosyalarına bağlanır.
+- **Paylaşım:** kart Resimler klasörüne PNG olarak kaydedilir; telefonun paylaş menüsü bağlı değil.
+- **Dışa aktarma:** Android/iOS ayarları yapılmadı.
