@@ -21,6 +21,25 @@ export const DAILY_REWARDS = [50, 60, 75, 90, 110, 130, 150];
 // --- Yaş sınırı (Aşama 4) ---
 export const CHILD_AGE_LIMIT = 13; // 13 yaş altı ve bilinmeyen yaş çocuk koruması alır
 
+export const AGE_GROUPS = {
+  UNKNOWN: "unknown", // yaş belirtilmedi (güvenli çocuk koruması)
+  CHILD: "child",     // yaş sınırının altında
+  ADULT: "adult",     // yaş sınırı ve üzeri
+};
+
+// --- Bloklarda toplanabilir coin ve altın ödülleri ---
+export const PICKUP_REWARDS = {
+  coin: 2, // parlak buz/gümüş coin (kristal karşılığı)
+  gold: 5, // nadir altın sikke (kristal karşılığı)
+};
+
+export const PICKUP_CHANCE = {
+  minFloor: 2,     // hangi kattan itibaren çıkabilir
+  coin: 0.28,      // standart coin olasılığı
+  gold: 0.10,      // nadir altın olasılığı
+  goldEvery: 15,   // her 15. katta garanti altın
+};
+
 // --- Mağaza fiyatları (Aşama 3) ---
 export const SHOP_PRICES = {
   common: { crystals: 500, ads: 2 },
@@ -74,4 +93,32 @@ export function dailyRewardForStreak(streak) {
   const day = Math.max(1, Math.floor(Number(streak) || 1));
   const idx = Math.min(day - 1, DAILY_REWARDS.length - 1);
   return DAILY_REWARDS[idx];
+}
+
+/** Bloktan toplanan coin veya altının kristal değeri. */
+export function pickupCrystals(type) {
+  return PICKUP_REWARDS[type] || 0;
+}
+
+/**
+ * Doğum yılından yalnızca yaş grubunu çıkarır.
+ * Doğum yılının kendisi hiçbir yerde kaydedilmez veya paylaşılmaz.
+ */
+export function classifyAgeGroup(birthYear, currentYear = new Date().getFullYear()) {
+  const y = Math.floor(Number(birthYear));
+  if (!Number.isFinite(y) || y < 1900 || y > currentYear) {
+    return AGE_GROUPS.UNKNOWN;
+  }
+  const age = currentYear - y;
+  return age < CHILD_AGE_LIMIT ? AGE_GROUPS.CHILD : AGE_GROUPS.ADULT;
+}
+
+/** 13 yaş altı ve yaşı bilinmeyen oyuncularda gerçek para teklifleri gizlenir. */
+export function canShowRealMoney(ageGroup) {
+  return ageGroup === AGE_GROUPS.ADULT;
+}
+
+/** Yaş grubuna göre günlük en fazla ödüllü reklam hakkı. */
+export function dailyAdLimitFor(ageGroup) {
+  return ageGroup === AGE_GROUPS.ADULT ? AD_LIMITS.dailyAdult : AD_LIMITS.dailyChild;
 }

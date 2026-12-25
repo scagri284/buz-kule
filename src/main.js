@@ -4,10 +4,11 @@ import { Renderer, drawTutorial } from "./render/renderer.js";
 import { drawHUD } from "./render/hud.js";
 import {
   drawMenu, drawPause, drawDead, drawSettings, drawScores,
-  drawCharacters, drawAchievements, drawShop,
+  drawCharacters, drawAchievements, drawShop, drawAgeGate,
 } from "./ui/screens.js";
 import { getCharacter, newlyUnlocked } from "./game/characters.js";
 import { getCosmetic, SLOTS } from "./game/cosmetics.js";
+import { canShowRealMoney } from "./game/economy.js";
 import { evaluate as evalAchievements, updateStreak } from "./game/achievements.js";
 import { buildCard, shareCard } from "./core/share.js";
 import { createLoop } from "./core/loop.js";
@@ -26,7 +27,7 @@ const pauseBtn = document.getElementById("btn-pause");
 
 if (isTouch) document.body.classList.add("touch");
 
-let screen = "menu"; // menu | game | settings | scores | characters | achievements | shop
+let screen = "menu"; // age-gate | menu | game | settings | scores | characters | achievements | shop
 let regions = [];
 let lastRun = null;
 let diedAt = 0;
@@ -41,6 +42,8 @@ let lastRunCrystals = null; // son oyunda kazanılan kristal dökümü
 let shopTab = SLOTS.ACCESSORY; // mağazada aktif sekme
 let shopConfirmItem = null;    // satın alma onayı bekleyen kozmetik
 let shopNotice = "";           // mağaza ekranı durum mesajı
+let ageInput = "";             // yaş ekranında geçici girilen rakamlar (kaydedilmez!)
+let ageError = "";             // geçersiz yıl uyarısı
 
 // Bakiye ve kazanılan kristal için sayarak artma animasyonu
 const crystalAnim = {
@@ -131,6 +134,10 @@ const world = new World({
     audio.sfxComboEnd(floors);
     if (crystalReward > 0) audio.sfxCrystal(0.8);
   },
+  pickup(type) {
+    audio.sfxCoin(type === "gold");
+    platform.haptic.land();
+  },
   themeChange() {
     audio.sfxRecord();
   },
@@ -156,6 +163,7 @@ const world = new World({
     lastRunCrystals = {
       floor: result.floorCrystals || 0,
       combo: result.comboCrystals || 0,
+      pickup: result.pickupCrystals || 0,
       total: grant.added,
     };
     startCrystalCount(grant.balance, grant.added, balanceBefore);
@@ -337,7 +345,47 @@ function doAction(action) {
     shopNotice = "Ödüllü reklam akışı Aşama 5'te bağlanacak";
     return;
   }
+  if (action.startsWith("age-digit:")) {
+    if (ageInput.length < 4) {
+      ageInput += action.slice(10);
+      ageError = "";
+    }
+    return;
+  }
+  if (action === "age-back") {
+    ageInput = ageInput.slice(0, -1);
+    ageError = "";
+    return;
+  }
+  if (action === "age-clear") {
+    ageInput = "";
+    ageError = "";
+    return;
+  }
+  if (action === "age-confirm") {
+    const year = parseInt(ageInput, 10);
+    const maxYear = new Date().getFullYear();
+    if (ageInput.length !== 4 || !Number.isFinite(year) || year < 1900 || year > maxYear) {
+      ageError = `Geçerli bir yıl gir (1900 - ${maxYear})`;
+      return;
+    }
+    // Doğum yılı yalnızca yaş grubuna çevrilir ve hemen bellekten temizlenir
+    store.submitBirthYear(year, maxYear);
+    ageInput = "";
+    ageError = "";
+    toMenu();
+    return;
+  }
+  if (action === "age-skip") {
+    store.skipAgeGate();
+    ageInput = "";
+    ageError = "";
+    toMenu();
+    return;
+  }
   if (action.startsWith("shop-rm:")) {
+    // 13 yaş altı veya yaşı bilinmeyen oyuncularda gerçek para teklifleri kapalıdır
+    if (!canShowRealMoney(store.ageGroup())) return;
     // Ödeme servisi Aşama 5'te bağlanacak — burada bedava ödül verilmez
     shopNotice = "Test ödeme akışı Aşama 5'te bağlanacak";
     return;
@@ -425,6 +473,20 @@ document.getElementById("btn-pause")?.addEventListener("click", () => {
 initKeyboard(unlockAudio);
 initTouch(unlockAudio);
 
+// Yaş grubu ekranında masaüstü klavyeden doğrudan rakam yazılabilsin
+window.addEventListener("keydown", (e) => {
+  if (screen !== "age-gate") return;
+  if (e.key >= "0" && e.key <= "9") {
+    doAction("age-digit:" + e.key);
+  } else if (e.key === "Backspace") {
+    e.preventDefault();
+    doAction("age-back");
+  } else if (e.key === "Enter" && ageInput.length === 4) {
+    e.preventDefault();
+    doAction("age-confirm");
+  }
+});
+
 /* ---------- görünürlük: arkaya atılınca duraklat ---------- */
 
 platform.onVisibilityChange(
@@ -486,7 +548,9 @@ function render(alpha) {
   regions = [];
   const st = store.stats();
 
-  if (screen === "settings") {
+  if (screen === "age-gate") {
+    regions = drawAgeGate(c, { inputYear: ageInput, error: ageError });
+  } else if (screen === "settings") {
     regions = drawSettings(c, { settings: store.settings(), confirmWipe, notice: settingsNotice });
   } else if (screen === "scores") {
     regions = drawScores(c, { scores: store.scores(), stats: st });
@@ -504,7 +568,7 @@ function render(alpha) {
       character: getCharacter(store.character()),
       confirmBuy: shopConfirmItem,
       notice: shopNotice,
-      hideRealMoney: false,
+      hideRealMoney: !canShowRealMoney(store.ageGroup()),
     });
   } else if (screen === "menu") {
     regions = drawMenu(c, {
@@ -569,7 +633,12 @@ function boot(saved) {
   world.setCosmetics(store.equippedCosmetics());
   crystalAnim.shown = store.crystals();
   crystalAnim.target = store.crystals();
-  checkDailyLogin();
+  // İlk açılışta doğum yılı tarafsızca sorulur; menüye geçince günlük ödül işlenir
+  if (store.needsAgeGate()) {
+    screen = "age-gate";
+  } else {
+    checkDailyLogin();
+  }
   renderer.resize();
   loop.start();
 }

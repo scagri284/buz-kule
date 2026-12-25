@@ -2,6 +2,7 @@ import {
   W, WALL, GROUND_Y, GAP, H,
   FLOOR_MAX_W, FLOOR_MIN_W, TIGHTEN_OVER, TIGHTEN_MAX_W, TIGHTEN_MIN_W,
 } from "./config.js";
+import { PICKUP_CHANCE } from "./economy.js";
 
 /**
  * Kuleyi üreten ve geri dönüştüren yapı.
@@ -18,13 +19,36 @@ export function floorY(n) {
   return GROUND_Y - n * GAP;
 }
 
+/** Katın üstünde duran toplanabilir altın veya coin üretir (isteğe bağlı). */
+function makePickup(n, x, w, y) {
+  if (n < PICKUP_CHANCE.minFloor) return null;
+
+  let type = null;
+  if (n % PICKUP_CHANCE.goldEvery === 0) {
+    type = "gold";
+  } else {
+    const r = Math.random();
+    if (r < PICKUP_CHANCE.gold) type = "gold";
+    else if (r < PICKUP_CHANCE.gold + PICKUP_CHANCE.coin) type = "coin";
+  }
+  if (!type) return null;
+
+  // Dar katlarda ortada, geniş katlarda güvenli kenar payıyla yerleştir
+  const margin = Math.min(18, w * 0.3);
+  const span = Math.max(0, w - margin * 2);
+  const px = x + margin + Math.random() * span;
+  const r = type === "gold" ? 9 : 7.5;
+  return { type, x: px, y: y - r - 7, r, collected: false, phase: Math.random() * Math.PI * 2 };
+}
+
 function makeFloor(n) {
   const tight = Math.min(n / TIGHTEN_OVER, 1);
   const maxW = FLOOR_MAX_W - tight * TIGHTEN_MAX_W;
   const minW = FLOOR_MIN_W - tight * TIGHTEN_MIN_W;
   const w = minW + Math.random() * (maxW - minW);
   const x = WALL + Math.random() * (W - WALL * 2 - w);
-  return { n, x, w, y: floorY(n), ground: false };
+  const y = floorY(n);
+  return { n, x, w, y, ground: false, pickup: makePickup(n, x, w, y) };
 }
 
 export class Tower {
@@ -61,6 +85,25 @@ export class Tower {
     for (const f of this.floors) {
       if (prevBottom <= f.y + 2 && bottom >= f.y && px + halfW > f.x && px - halfW < f.x + f.w) {
         return f;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Oyuncunun değdiği toplanabilir coin veya altını alır.
+   * Aynı ödül asla iki kez toplanamaz.
+   */
+  collectPickup(px, py, halfW, halfH) {
+    for (const f of this.floors) {
+      const p = f.pickup;
+      if (!p || p.collected) continue;
+      // Oyuncu kutusu ile dairesel coin arasında cömert ve doğal temas kontrolü
+      const dx = Math.abs(px - p.x);
+      const dy = Math.abs(py - p.y);
+      if (dx <= halfW + p.r + 3 && dy <= halfH + p.r + 3) {
+        p.collected = true;
+        return { type: p.type, x: p.x, y: p.y, floorN: f.n };
       }
     }
     return null;

@@ -30,6 +30,13 @@ export function drawHUD(ctx, world, best, hint = null) {
   c.font = `600 12px ${FONT}`;
   c.fillText("REKOR " + best, W - WALL - 10, 74);
 
+  // Bloklardan toplanan altın/coin kristal sayacı (sağ sütunda, çakışmasız)
+  if ((world.pickupCrystals || 0) > 0) {
+    c.fillStyle = COLOR.goldHot;
+    c.font = `700 13px ${FONT}`;
+    c.fillText("+" + world.pickupCrystals + " ALTIN", W - WALL - 10, 92);
+  }
+
   // --- hız çubuğu: mekaniğin görünür hali ---
   const pw = world.player.power;
   const bx = WALL + 10;

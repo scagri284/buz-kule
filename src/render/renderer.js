@@ -123,6 +123,11 @@ export class Renderer {
         c.textAlign = "left";
         c.fillText(f.n + ". KAT", f.x + 2, y - 7);
       }
+
+      // Blok üstündeki toplanabilir altın ve coin çizimi
+      if (f.pickup && !f.pickup.collected) {
+        drawPickup(c, f.pickup, camY);
+      }
     }
   }
 
@@ -218,6 +223,56 @@ export function roundRect(c, x, y, w, h, r) {
   c.arcTo(x, y + h, x, y, r);
   c.arcTo(x, y, x + w, y, r);
   c.closePath();
+}
+
+/** Blok üstündeki toplanabilir altın veya coin'i hafif salınımla çizer. */
+function drawPickup(c, p, camY) {
+  const t = performance.now() / 280 + p.phase;
+  const bob = Math.sin(t) * 2.4;
+  const spin = 0.55 + Math.abs(Math.cos(t * 0.8)) * 0.45; // dönme hissi
+  const x = p.x;
+  const y = p.y - camY + bob;
+  const isGold = p.type === "gold";
+  const r = p.r;
+
+  c.save();
+  c.translate(x, y);
+
+  // Hafif parlama halkası
+  c.fillStyle = isGold ? "rgba(255,215,0,.22)" : "rgba(168,229,240,.18)";
+  c.beginPath();
+  c.arc(0, 0, r + 3.5, 0, Math.PI * 2);
+  c.fill();
+
+  // Sikke gövdesi
+  c.scale(spin, 1);
+  c.fillStyle = isGold ? "#ffb703" : "#7fc9dc";
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fill();
+
+  // İç halka
+  c.fillStyle = isGold ? "#ffd966" : "#cdf2fa";
+  c.beginPath();
+  c.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+  c.fill();
+
+  // Altında belirgin yıldız/parıltı izi, coin'de dikey parlama
+  c.fillStyle = isGold ? "#9c5700" : "#1d5b73";
+  if (isGold) {
+    c.fillRect(-1.4, -r * 0.42, 2.8, r * 0.84);
+    c.fillRect(-r * 0.34, -1.2, r * 0.68, 2.4);
+  } else {
+    c.fillRect(-1.2, -r * 0.36, 2.4, r * 0.72);
+  }
+
+  c.strokeStyle = isGold ? "#fff6c2" : "#ffffff";
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.stroke();
+
+  c.restore();
 }
 
 /** Karakter ve mağaza önizlemesi için sabit duran çizim. */

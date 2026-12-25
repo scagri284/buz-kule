@@ -8,7 +8,17 @@ import { World, STATE } from "../src/game/world.js";
 import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
 import { updateStreak, evaluate } from "../src/game/achievements.js";
 import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES } from "../src/game/config.js";
-import { floorCrystals, comboCrystals, dailyRewardForStreak, SHOP_PRICES } from "../src/game/economy.js";
+import {
+  floorCrystals,
+  comboCrystals,
+  dailyRewardForStreak,
+  pickupCrystals,
+  classifyAgeGroup,
+  canShowRealMoney,
+  dailyAdLimitFor,
+  AGE_GROUPS,
+  SHOP_PRICES,
+} from "../src/game/economy.js";
 import { COSMETICS, SLOTS, getCosmetic } from "../src/game/cosmetics.js";
 import * as store from "../src/core/storage.js";
 
@@ -727,4 +737,72 @@ test("sıfırlama sonrası gerçek parayla alınan kostüm envanterde kalır", (
   store.resetAll();
   assert.equal(store.hasCosmetic("altin-kasif"), true, "gerçek parayla alınan kostüm silinmemeli");
   assert.equal(getCosmetic("altin-kasif")?.slot, SLOTS.COSTUME);
+});
+
+/* ---------- Aşama 4: Yaş grubu ve blok coin/altınları ---------- */
+
+test("yaş grubu sınıflandırması ve gerçek para görünürlük kuralı", () => {
+  assert.equal(classifyAgeGroup(2016, 2026), AGE_GROUPS.CHILD);
+  assert.equal(classifyAgeGroup(2014, 2026), AGE_GROUPS.CHILD);
+  assert.equal(classifyAgeGroup(2013, 2026), AGE_GROUPS.ADULT);
+  assert.equal(classifyAgeGroup(1995, 2026), AGE_GROUPS.ADULT);
+  assert.equal(classifyAgeGroup(null, 2026), AGE_GROUPS.UNKNOWN);
+  assert.equal(classifyAgeGroup(2099, 2026), AGE_GROUPS.UNKNOWN);
+
+  assert.equal(canShowRealMoney(AGE_GROUPS.CHILD), false);
+  assert.equal(canShowRealMoney(AGE_GROUPS.UNKNOWN), false);
+  assert.equal(canShowRealMoney(AGE_GROUPS.ADULT), true);
+
+  assert.equal(dailyAdLimitFor(AGE_GROUPS.CHILD), 5);
+  assert.equal(dailyAdLimitFor(AGE_GROUPS.UNKNOWN), 5);
+  assert.equal(dailyAdLimitFor(AGE_GROUPS.ADULT), 12);
+});
+
+test("yalnızca yaş grubu saklanır, doğum yılı kayıtta bulunmaz", () => {
+  const group = store.submitBirthYear(2016, 2026);
+  assert.equal(group, AGE_GROUPS.CHILD);
+  assert.equal(store.ageGroup(), AGE_GROUPS.CHILD);
+  assert.equal(store.needsAgeGate(), false);
+
+  const serialized = JSON.stringify(store.data());
+  assert.equal(serialized.includes("2016"), false, "doğum yılı kayıtta saklanmamalı");
+
+  store.skipAgeGate();
+  assert.equal(store.ageGroup(), AGE_GROUPS.UNKNOWN);
+  assert.equal(canShowRealMoney(store.ageGroup()), false);
+});
+
+test("bloklardaki altın ve coinler bir kez toplanır ve kristale eklenir", () => {
+  let deathResult = null;
+  const world = new World({ death: (r) => (deathResult = r) });
+  world.input = { ...noInput };
+  world.start(false);
+
+  // Test için 1. kata belirgin bir altın, 2. kata bir coin yerleştir
+  const f1 = world.tower.floors[1];
+  const f2 = world.tower.floors[2];
+  f1.pickup = { type: "gold", x: f1.x + f1.w / 2, y: f1.y - 16, r: 9, collected: false, phase: 0 };
+  f2.pickup = { type: "coin", x: f2.x + f2.w / 2, y: f2.y - 15, r: 7.5, collected: false, phase: 0 };
+
+  // Oyuncuyu altının üstüne getir (iki kez güncellense bile yalnızca 1 kez toplanmalı)
+  world.player.x = f1.pickup.x;
+  world.player.y = f1.pickup.y;
+  world.update();
+  world.update();
+  assert.equal(world.goldsCollected, 1);
+  assert.equal(world.pickupCrystals, pickupCrystals("gold"));
+
+  // Oyuncuyu coin'in üstüne getir
+  world.player.x = f2.pickup.x;
+  world.player.y = f2.pickup.y;
+  world.update();
+  assert.equal(world.coinsCollected, 1);
+  assert.equal(world.pickupCrystals, pickupCrystals("gold") + pickupCrystals("coin"));
+
+  // Ölünce kat + toplanan altın/coin toplam kristale yansımalı
+  world.maxFloor = 10;
+  world.player.y = world.camY + 5000;
+  world.update();
+  assert.equal(deathResult.pickupCrystals, 7);
+  assert.equal(deathResult.crystals, 17);
 });

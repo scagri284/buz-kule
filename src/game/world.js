@@ -9,7 +9,7 @@ import { Combo } from "./combo.js";
 import { Particles, Popups, SpeedLines, TrailParticles } from "./particles.js";
 import { Tutorial } from "./tutorial.js";
 import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
-import { floorCrystals, comboCrystals } from "./economy.js";
+import { floorCrystals, comboCrystals, pickupCrystals } from "./economy.js";
 
 let runSeq = 0; // her oyuna benzersiz kimlik üretir (aynı ödül iki kez verilmesin)
 
@@ -77,7 +77,10 @@ export class World {
     this.themeName = this.theme.name;
     this.tutorialBigJump = false;
     this.runId = `run-${++runSeq}-${Date.now()}`;
-    this.comboCrystals = 0; // bu oyunda biten combolardan biriken kristal
+    this.comboCrystals = 0;  // bu oyunda biten combolardan biriken kristal
+    this.pickupCrystals = 0; // bloklardan toplanan coin ve altın kristalleri
+    this.coinsCollected = 0;
+    this.goldsCollected = 0;
   }
 
   start(withTutorial = false) {
@@ -120,6 +123,7 @@ export class World {
 
     const floorEarned = floorCrystals(this.maxFloor);
     const comboEarned = this.comboCrystals;
+    const pickupEarned = this.pickupCrystals;
     this.on.death?.({
       runId: this.runId,
       floor: this.maxFloor,
@@ -130,7 +134,10 @@ export class World {
       maxJumpPower: this.player.maxJumpPower,
       floorCrystals: floorEarned,
       comboCrystals: comboEarned,
-      crystals: floorEarned + comboEarned,
+      pickupCrystals: pickupEarned,
+      coinsCollected: this.coinsCollected,
+      goldsCollected: this.goldsCollected,
+      crystals: floorEarned + comboEarned + pickupEarned,
     });
   }
 
@@ -162,6 +169,29 @@ export class World {
     }
     if (ev.landedOn) {
       this.handleLanding(ev.landedOn, ev.landPower);
+    }
+
+    // --- bloklardaki toplanabilir altın ve coinler ---
+    const hit = this.tower.collectPickup(
+      this.player.x,
+      this.player.y,
+      this.player.w / 2,
+      this.player.h / 2
+    );
+    if (hit) {
+      const reward = pickupCrystals(hit.type);
+      this.pickupCrystals += reward;
+      const isGold = hit.type === "gold";
+      if (isGold) {
+        this.goldsCollected++;
+        this.particles.burst(hit.x, hit.y, "#ffd700", 11);
+        this.popups.add("+" + reward + " ALTIN", "#ffd700", false);
+      } else {
+        this.coinsCollected++;
+        this.particles.burst(hit.x, hit.y, "#a8e5f0", 7);
+        this.popups.add("+" + reward + " COİN", "#a8e5f0", false);
+      }
+      this.on.pickup?.(hit.type, reward);
     }
 
     // --- combo süresi ---

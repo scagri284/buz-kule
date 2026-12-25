@@ -151,6 +151,18 @@ export function sfxCrystal(progress = 0) {
   tone({ freq, freq2: freq * 1.24, type: "triangle", dur: 0.055, vol: 0.12 });
 }
 
+/** Bloktan coin veya altın toplandığında çalan kısa ödül sesi. */
+export function sfxCoin(isGold = false) {
+  if (isGold) {
+    tone({ freq: 880, type: "triangle", dur: 0.07, vol: 0.14 });
+    tone({ freq: 1175, type: "triangle", dur: 0.08, vol: 0.14, delay: 0.05 });
+    tone({ freq: 1568, type: "sine", dur: 0.12, vol: 0.13, delay: 0.1 });
+  } else {
+    tone({ freq: 988, type: "triangle", dur: 0.06, vol: 0.12 });
+    tone({ freq: 1319, type: "triangle", dur: 0.09, vol: 0.11, delay: 0.045 });
+  }
+}
+
 /* ---------- müzik ---------- */
 
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7];

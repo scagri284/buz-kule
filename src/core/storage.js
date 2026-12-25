@@ -1,4 +1,8 @@
-import { dailyRewardForStreak } from "../game/economy.js";
+import {
+  dailyRewardForStreak,
+  AGE_GROUPS,
+  classifyAgeGroup,
+} from "../game/economy.js";
 import { today, updateStreak } from "../game/achievements.js";
 import { getCosmetic, SLOTS } from "../game/cosmetics.js";
 
@@ -55,6 +59,9 @@ const DEFAULTS = {
     },
     adProgress: {}, // { [itemId]: izlenenReklamSayisi }
   },
+  // Yalnızca yaş grubu saklanır; doğum yılı kesinlikle kaydedilmez
+  ageGroup: AGE_GROUPS.UNKNOWN,
+  agePromptDone: false,
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -106,6 +113,11 @@ function normalizeCache() {
       cache.cosmetics.equipped[slot] = null;
     }
   }
+  // Yaş grubu geçersizse güvenli varsayılana (unknown) düş
+  if (!Object.values(AGE_GROUPS).includes(cache.ageGroup)) {
+    cache.ageGroup = AGE_GROUPS.UNKNOWN;
+  }
+  cache.agePromptDone = Boolean(cache.agePromptDone);
 }
 
 export function load() {
@@ -151,6 +163,28 @@ export const achievements = () => cache.achievements;
 export const purchases = () => cache.purchases;
 export const economy = () => cache.economy;
 export const crystals = () => Math.max(0, Math.floor(Number(cache.economy.crystals) || 0));
+export const ageGroup = () => cache.ageGroup;
+export const needsAgeGate = () => !cache.agePromptDone;
+
+/**
+ * Doğum yılını yalnızca yaş grubuna çevirip kaydeder.
+ * Doğum yılının kendisi bellekte veya depolamada saklanmaz.
+ */
+export function submitBirthYear(birthYear, currentYear = new Date().getFullYear()) {
+  const group = classifyAgeGroup(birthYear, currentYear);
+  cache.ageGroup = group;
+  cache.agePromptDone = true;
+  save();
+  return group;
+}
+
+/** Kullanıcı yılı belirtmek istemezse yaş grubu "unknown" olarak kaydedilir. */
+export function skipAgeGate() {
+  cache.ageGroup = AGE_GROUPS.UNKNOWN;
+  cache.agePromptDone = true;
+  save();
+  return cache.ageGroup;
+}
 
 /** Bir ödül anahtarı daha önce ödenmiş mi? */
 export function isRewardClaimed(rewardKey) {
@@ -360,10 +394,14 @@ export function recordRun({ floor, score, combo, jumps, wallBounces = 0 }) {
 }
 
 export function resetAll() {
-  // Gerçek parayla alınanlar her zaman korunur, yalnızca oyun ilerlemesi sıfırlanır
+  // Gerçek parayla alınanlar ve yaş grubu korunur, yalnızca oyun ilerlemesi sıfırlanır
   const preservedPurchases = structuredClone(cache.purchases);
+  const preservedAgeGroup = cache.ageGroup;
+  const preservedAgeDone = cache.agePromptDone;
   cache = structuredClone(DEFAULTS);
   cache.purchases = preservedPurchases;
+  cache.ageGroup = preservedAgeGroup;
+  cache.agePromptDone = preservedAgeDone;
   // Gerçek parayla alınan kozmetikler sıfırlamadan sonra da envanterde kalsın
   cache.cosmetics.owned = [...preservedPurchases.cosmetics];
   save();

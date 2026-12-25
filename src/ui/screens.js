@@ -319,12 +319,13 @@ export function drawDead(
 
   c.fillStyle = COLOR.ice;
   c.font = `600 12px ${FONT}`;
-  const detail =
-    totalEarned > 0
-      ? (runCrystals?.combo > 0
-          ? `${runCrystals.floor} kat  +  ${runCrystals.combo} combo`
-          : `${runCrystals.floor} kattan kazanıldı`)
-      : "Kat çıkarak ve 10+ combo ile kristal kazan";
+  const parts = [];
+  if (runCrystals?.floor > 0) parts.push(`${runCrystals.floor} kat`);
+  if (runCrystals?.pickup > 0) parts.push(`${runCrystals.pickup} altın/coin`);
+  if (runCrystals?.combo > 0) parts.push(`${runCrystals.combo} combo`);
+  const detail = parts.length
+    ? parts.join("  +  ")
+    : "Kat çıkarak, coin toplayarak ve combo ile kristal kazan";
   c.fillText(detail, boxX + 44, boxY + 42);
 
   c.textAlign = "center";
@@ -951,6 +952,119 @@ export function drawShop(
       small: true,
     });
   }
+
+  return regions;
+}
+
+/* ================= YAŞ GRUBU (TARAFSIZ DOĞUM YILI) ================= */
+
+/**
+ * İlk açılışta doğum yılını tamamen tarafsızca sorar.
+ * "13 yaşından büyük olmalısın" gibi hiçbir yönlendirme içermez.
+ */
+export function drawAgeGate(c, { inputYear = "", error = "" }) {
+  const regions = [];
+  veil(c, 0.94);
+
+  c.textAlign = "center";
+  c.fillStyle = COLOR.ice;
+  c.font = `24px ${DISPLAY}`;
+  c.fillText("HOŞ GELDİN", W / 2, 108);
+
+  c.fillStyle = COLOR.text;
+  c.font = `600 16px ${FONT}`;
+  c.fillText("Doğum yılını seç veya yaz", W / 2, 142);
+
+  // 4 haneli yıl kutusu
+  const boxW = 228;
+  const boxH = 54;
+  const boxX = W / 2 - boxW / 2;
+  const boxY = 166;
+  c.fillStyle = "rgba(11,26,42,.92)";
+  roundRect(c, boxX, boxY, boxW, boxH, 12);
+  c.fill();
+  c.strokeStyle = error ? COLOR.danger : "rgba(168,229,240,.45)";
+  c.lineWidth = 1.6;
+  c.stroke();
+
+  // Rakamları aralıklı göster (boş haneler alt çizgi)
+  const chars = inputYear.padEnd(4, "_").slice(0, 4).split("");
+  c.font = `700 30px ${FONT}`;
+  c.textBaseline = "middle";
+  chars.forEach((ch, i) => {
+    const cx = boxX + 38 + i * 50;
+    c.fillStyle = ch === "_" ? "rgba(111,139,160,.45)" : COLOR.goldHot;
+    c.fillText(ch, cx, boxY + boxH / 2 + 1);
+  });
+  c.textBaseline = "alphabetic";
+
+  if (error) {
+    c.fillStyle = COLOR.danger;
+    c.font = `600 13px ${FONT}`;
+    c.fillText(error, W / 2, 238);
+  }
+
+  // 3x4 dokunmatik rakam takımı
+  const keys = [
+    ["1", "2", "3"],
+    ["4", "5", "6"],
+    ["7", "8", "9"],
+    ["SİL", "0", "←"],
+  ];
+  const kw = 72;
+  const kh = 44;
+  const kgap = 10;
+  const gridW = kw * 3 + kgap * 2;
+  const gx0 = W / 2 - gridW / 2;
+  const gy0 = 252;
+
+  keys.forEach((row, r) => {
+    row.forEach((label, col) => {
+      const action =
+        label === "SİL"
+          ? "age-clear"
+          : label === "←"
+            ? "age-back"
+            : "age-digit:" + label;
+      button(c, regions, {
+        x: gx0 + col * (kw + kgap),
+        y: gy0 + r * (kh + kgap),
+        w: kw,
+        h: kh,
+        label,
+        action,
+        small: label === "SİL",
+      });
+    });
+  });
+
+  // Onay ve tarafsız geçme düğmeleri
+  const ready = inputYear.length === 4;
+  button(c, regions, {
+    x: gx0,
+    y: 480,
+    w: gridW,
+    h: 44,
+    label: "DEVAM",
+    action: "age-confirm",
+    accent: ready,
+  });
+
+  button(c, regions, {
+    x: gx0,
+    y: 534,
+    w: gridW,
+    h: 34,
+    label: "BELİRTMEK İSTEMİYORUM",
+    action: "age-skip",
+    small: true,
+  });
+
+  // Gizlilik açıklaması (yönlendirme olmadan)
+  c.textAlign = "center";
+  c.fillStyle = COLOR.dim;
+  c.font = `600 12px ${FONT}`;
+  c.fillText("Doğum yılın kaydedilmez ve hiçbir yere gönderilmez.", W / 2, 604);
 
   return regions;
 }
