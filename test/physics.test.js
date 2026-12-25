@@ -480,11 +480,11 @@ test("tek basış tek zıplama yapar", () => {
 test("landPower iniş hızına göre değişir", () => {
   const tower = new Tower();
 
-  // Yavaş düşüş
+  // Yavaş düşüş (1 karede zemine hafifçe iner)
   const soft = new Player();
   soft.setCharacter(null);
   soft.onGround = false;
-  soft.y = GROUND_Y - soft.h / 2 - 2;
+  soft.y = GROUND_Y - soft.h / 2 - 1;
   soft.vy = 1;
   const eSoft = ev();
   soft.update(noInput, tower, eSoft);
@@ -920,6 +920,9 @@ test("sahte reklam ve ödeme geliştirme modu dışında bedava ödül vermez", 
 });
 
 test("Başlangıç Paketi tek seferliktir: Altın Kaşif + 1500 kristal verir ve sıfırlamada korunur", () => {
+  // Önceki testlerden kalan kalıcı gerçek para kaydını bu test için temizle
+  store.purchases().products.length = 0;
+  store.purchases().cosmetics.length = 0;
   store.resetAll();
   const first = store.grantRealMoneyProduct(SHOP_PRICES.starterPack.productId);
   assert.equal(first.ok, true);

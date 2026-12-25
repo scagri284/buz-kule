@@ -1,6 +1,6 @@
 {
   "name": "buz-kule",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Momentum tabanlı sonsuz kule tırmanma oyunu. Yatay hızını dikey yüksekliğe çevir.",
   "type": "module",

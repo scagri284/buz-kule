@@ -1,6 +1,6 @@
 # Yol Haritası
 
-Durum: `v0.4.0` — karakterler, öğretici, paylaşım kartı, başarımlar ve testler tamam.
+Durum: `v0.5.0` — oyun hissi iyileştirmeleri, Buz Kristali ekonomisi, blok coin/altınları, kozmetik mağaza, yaş grubu koruması ve sahte ödüllü reklam/ödeme altyapısı tamam.
 
 ---
 
@@ -98,11 +98,22 @@ karar verilmeli.
 
 ---
 
-## 📊 v1.0 — İş tarafı
+## ✅ v0.5.0 — Ekonomi, Mağaza, Yaş Grubu ve Test Servisleri
 
+- [x] **Oyun hissi ve denge** — 6 kare zıplama toleransı (tek basış = tek zıplama), `Kor` denge ayarı, `landPower` iniş hızı düzeltmesi, çakışmasız HUD yerleşimi ve sıfırlama onay penceresi (gerçek para alımları korunur)
+- [x] **Buz Kristali ekonomisi (`src/game/economy.js`)** — her kat 1 kristal, biten 10+/20+/30+/40+ combolar 5/15/30/50 kristal (yalnızca en yüksek kademe), günlük seri ödülleri (50→150, gün kaçırılırsa 1 basamak düşer, en az 1)
+- [x] **Bloklarda toplanabilir coin (+2) ve altınlar (+5)** — görsel parıltı, ses efekti, HUD sayacı ve ölüm ekranı dökümü
+- [x] **Kozmetik mağaza (güç satılmaz)** — 4 sıradan aksesuar, 3 nadir iz (katlardan önce çizilir, görüşü kapatmaz), 1 efsanevi kostüm (`Buz Şövalyesi`) + tek seferlik Başlangıç Paketi (`Altın Kaşif` + 1500 kristal), harcama öncesi onay, oyunda ve paylaşım kartında görünürlük
+- [x] **Tarafsız yaş grubu koruması** — doğum yılı kaydedilmez, yalnızca yaş grubu saklanır; 13 yaş altı ve bilinmeyen yaşta gerçek para ürünleri tamamen gizlenir
+- [x] **Sahte ödüllü reklam (`src/core/ads.js`) ve test ödemesi (`src/core/purchases.js`)** — yalnızca geliştirme modunda çalışır, yayın derlemesinde bedava ödül vermez. 4 reklam yeri (devam et, 2x kristal, kozmetik ilerlemesi, mağaza +60 kristal), yaşa göre günlük limit (5 / 12), güvenli geniş katta devam + 2 sn ekran duraklatma, tek seferlik ve kapanma korumalı sonuç kaydı
+- [x] **44 birim test (`node --test`)** ve `390×844` mobil ekran doğrulaması
+
+---
+
+## 📊 v1.0 — İş tarafı (kalan adımlar)
+
+- [ ] Gerçek ödüllü reklam SDK entegrasyonu (`src/core/ads.js` içine AdMob / `@capacitor-community/admob`)
+- [ ] Gerçek uygulama içi satın alma entegrasyonu (`src/core/purchases.js` içine Google Play Billing / Apple StoreKit)
 - [ ] Analitik (hangi katta ölünüyor, funnel nerede kırılıyor)
 - [ ] Kaza raporlama
-- [ ] Reklam entegrasyonu — ödüllü video ("düştüğün yerden devam et")
-      banner'dan çok daha iyi eCPM veriyor ve oyun akışını bozmuyor
-- [ ] Reklamsız sürüm için tek seferlik satın alma
 - [ ] Bulut skor tablosu (Game Center / Google Play Games)
