@@ -16,60 +16,198 @@ const DISPLAY = "'Bungee', Impact, sans-serif";
  * ayrı bir DOM katmanı hizalama derdi çıkarmaz.
  */
 
-function veil(c, alpha = 0.84) {
-  c.fillStyle = `rgba(4,9,14,${alpha})`;
+/** Derin arktik gradyan perde + üstten yumuşak buz ışığı. */
+function veil(c, alpha = 0.86) {
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `rgba(6,16,28,${Math.min(0.96, alpha)})`);
+  g.addColorStop(0.5, `rgba(8,20,34,${Math.min(0.96, alpha * 0.96)})`);
+  g.addColorStop(1, `rgba(3,9,17,${Math.min(0.98, alpha + 0.06)})`);
+  c.fillStyle = g;
   c.fillRect(0, 0, W, H);
+
+  // Üst ortada yumuşak arktik spot parlaması
+  const spot = c.createRadialGradient(W / 2, 110, 12, W / 2, 110, 230);
+  spot.addColorStop(0, "rgba(110,210,242,0.12)");
+  spot.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = spot;
+  c.fillRect(0, 0, W, 360);
 }
 
-function button(c, regions, { x, y, w, h, label, action, accent = false, danger = false, small = false }) {
-  c.fillStyle = danger
-    ? "rgba(255,90,95,.20)"
-    : accent
-      ? "rgba(255,179,71,.16)"
-      : "rgba(168,229,240,.10)";
-  roundRect(c, x, y, w, h, 10);
+/** Buzlu cam kart bileşeni (gölge + üst parlama + kenar çizgisi). */
+function glassCard(c, x, y, w, h, { radius = 14, highlight = false, border = null, fillTop = null, fillBot = null } = {}) {
+  c.save();
+  // Yumuşak kart düşüm gölgesi
+  c.fillStyle = "rgba(0,0,0,0.34)";
+  roundRect(c, x, y + 4, w, h, radius);
   c.fill();
-  c.strokeStyle = danger
-    ? "rgba(255,90,95,.65)"
-    : accent
-      ? "rgba(255,179,71,.55)"
-      : "rgba(168,229,240,.30)";
-  c.lineWidth = 1.5;
+
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  if (fillTop && fillBot) {
+    g.addColorStop(0, fillTop);
+    g.addColorStop(1, fillBot);
+  } else if (highlight) {
+    g.addColorStop(0, "rgba(255,190,85,0.18)");
+    g.addColorStop(1, "rgba(28,36,48,0.74)");
+  } else {
+    g.addColorStop(0, "rgba(24,48,72,0.62)");
+    g.addColorStop(1, "rgba(9,20,34,0.78)");
+  }
+  c.fillStyle = g;
+  roundRect(c, x, y, w, h, radius);
+  c.fill();
+
+  c.strokeStyle =
+    border || (highlight ? "rgba(255,196,95,0.62)" : "rgba(168,229,240,0.20)");
+  c.lineWidth = highlight ? 1.6 : 1.1;
   c.stroke();
 
-  c.fillStyle = danger ? COLOR.danger : accent ? COLOR.gold : COLOR.ice;
-  c.font = `${small ? 11 : 13}px ${DISPLAY}`;
+  // Üst kenarda ince cam yansıması
+  c.fillStyle = highlight ? "rgba(255,235,180,0.24)" : "rgba(255,255,255,0.11)";
+  c.fillRect(x + radius, y + 1, Math.max(0, w - radius * 2), 1.2);
+  c.restore();
+}
+
+/**
+ * 3D hissiyatlı dokunmatik düğme.
+ * primary: parlak altın ana eylem düğmesi (OYNA / TEKRAR OYNA / DEVAM ET)
+ * accent: vurgulu buz/altın cam düğme
+ * danger: kırmızı tehlike/sıfırlama düğmesi
+ */
+function button(
+  c,
+  regions,
+  {
+    x,
+    y,
+    w,
+    h,
+    label,
+    action,
+    primary = false,
+    accent = false,
+    danger = false,
+    small = false,
+    badge = null,
+  }
+) {
+  const r = h >= 44 ? 13 : 10;
+  c.save();
+
+  // Alt derinlik gölgesi
+  c.fillStyle = primary ? "rgba(120,56,0,0.52)" : "rgba(0,0,0,0.36)";
+  roundRect(c, x, y + 3, w, h, r);
+  c.fill();
+
+  // Gövde gradyanı
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  if (primary) {
+    g.addColorStop(0, "#ffe08a");
+    g.addColorStop(0.45, "#ffb840");
+    g.addColorStop(1, "#e58a14");
+  } else if (danger) {
+    g.addColorStop(0, "rgba(255,105,110,0.32)");
+    g.addColorStop(1, "rgba(165,30,42,0.44)");
+  } else if (accent) {
+    g.addColorStop(0, "rgba(255,192,86,0.26)");
+    g.addColorStop(1, "rgba(130,76,18,0.28)");
+  } else {
+    g.addColorStop(0, "rgba(32,64,92,0.64)");
+    g.addColorStop(1, "rgba(14,30,48,0.80)");
+  }
+  c.fillStyle = g;
+  roundRect(c, x, y, w, h, r);
+  c.fill();
+
+  // Üst iç parlama çizgisi
+  c.fillStyle = primary
+    ? "rgba(255,255,255,0.45)"
+    : accent
+      ? "rgba(255,228,165,0.26)"
+      : "rgba(255,255,255,0.14)";
+  c.fillRect(x + r, y + 1.2, Math.max(0, w - r * 2), 1.4);
+
+  // Dış çerçeve
+  c.strokeStyle = primary
+    ? "#fff0be"
+    : danger
+      ? "rgba(255,105,110,0.75)"
+      : accent
+        ? "rgba(255,196,95,0.65)"
+        : "rgba(168,229,240,0.32)";
+  c.lineWidth = primary ? 1.6 : 1.3;
+  roundRect(c, x, y, w, h, r);
+  c.stroke();
+
+  // Yazı
+  const fontSize = primary ? 15 : small ? 11 : 13;
+  c.font = `${fontSize}px ${DISPLAY}`;
   c.textAlign = "center";
   c.textBaseline = "middle";
-  c.fillText(label, x + w / 2, y + h / 2 + 1);
-  c.textBaseline = "alphabetic";
+  if (primary) {
+    c.fillStyle = "rgba(255,245,215,0.5)";
+    c.fillText(label, x + w / 2, y + h / 2 + 2);
+    c.fillStyle = "#1b0e02";
+    c.fillText(label, x + w / 2, y + h / 2 + 0.5);
+  } else {
+    c.fillStyle = "rgba(0,0,0,0.45)";
+    c.fillText(label, x + w / 2, y + h / 2 + 2);
+    c.fillStyle = danger ? "#ff989c" : accent ? COLOR.goldHot : "#dff6ff";
+    c.fillText(label, x + w / 2, y + h / 2 + 0.5);
+  }
 
+  // İsteğe bağlı sağ üst bildirim rozeti (örn. açık görev sayısı)
+  if (badge) {
+    const bx = x + w - 8;
+    const by = y + 4;
+    c.fillStyle = "#ff5a5f";
+    c.beginPath();
+    c.arc(bx, by, 8.5, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#081422";
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.fillStyle = "#ffffff";
+    c.font = `700 10px ${FONT}`;
+    c.fillText(String(badge), bx, by + 0.5);
+  }
+
+  c.restore();
   regions.push({ x, y, w, h, action });
 }
 
+/** Modern açma/kapama anahtarı satırı. */
 function toggle(c, regions, { x, y, w, label, on, action }) {
-  const h = 34;
-  c.fillStyle = "rgba(255,255,255,.05)";
-  roundRect(c, x, y, w, h, 8);
-  c.fill();
+  const h = 42;
+  glassCard(c, x, y, w, h, { radius: 11, highlight: on });
 
-  c.fillStyle = COLOR.text;
-  c.font = `600 15px ${FONT}`;
+  c.save();
+  c.fillStyle = on ? "#f2fbff" : COLOR.text;
+  c.font = `700 15px ${FONT}`;
   c.textAlign = "left";
   c.textBaseline = "middle";
-  c.fillText(label, x + 12, y + h / 2);
+  c.fillText(label, x + 14, y + h / 2 + 0.5);
 
-  const sw = 42;
+  const sw = 46;
+  const sh = 22;
   const sx = x + w - sw - 12;
-  const sy = y + h / 2 - 9;
-  c.fillStyle = on ? "rgba(255,179,71,.85)" : "rgba(255,255,255,.14)";
-  roundRect(c, sx, sy, sw, 18, 9);
+  const sy = y + h / 2 - sh / 2;
+  c.fillStyle = on ? "#ffb347" : "rgba(255,255,255,0.14)";
+  roundRect(c, sx, sy, sw, sh, sh / 2);
   c.fill();
-  c.fillStyle = on ? "#1a1208" : "#7d8c9c";
+  c.strokeStyle = on ? "rgba(255,236,180,0.65)" : "rgba(255,255,255,0.14)";
+  c.lineWidth = 1;
+  c.stroke();
+
+  const kx = on ? sx + sw - 11 : sx + 11;
+  c.fillStyle = "rgba(0,0,0,0.28)";
   c.beginPath();
-  c.arc(on ? sx + sw - 9 : sx + 9, sy + 9, 6.5, 0, Math.PI * 2);
+  c.arc(kx, sy + sh / 2 + 1, 7.5, 0, Math.PI * 2);
   c.fill();
-  c.textBaseline = "alphabetic";
+  c.fillStyle = on ? "#fffaf0" : "#98aebf";
+  c.beginPath();
+  c.arc(kx, sy + sh / 2, 7.5, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
 
   regions.push({ x, y, w, h, action });
 }
@@ -82,26 +220,33 @@ function blink() {
 export function drawCrystalIcon(c, x, y, r = 7) {
   c.save();
   c.translate(x, y);
+
+  // Hafif dış ışıltı
+  c.fillStyle = "rgba(126,242,255,0.22)";
+  c.beginPath();
+  c.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+  c.fill();
+
   c.beginPath();
   c.moveTo(0, -r);
   c.lineTo(r * 0.72, 0);
   c.lineTo(0, r);
   c.lineTo(-r * 0.72, 0);
   c.closePath();
-  c.fillStyle = "#5fc8de";
+  c.fillStyle = "#4ec1da";
   c.fill();
 
   // Üst sol parlak yüzey
   c.beginPath();
   c.moveTo(0, -r);
   c.lineTo(r * 0.72, 0);
-  c.lineTo(0, -r * 0.1);
+  c.lineTo(0, -r * 0.08);
   c.lineTo(-r * 0.72, 0);
   c.closePath();
-  c.fillStyle = "#cdf2fa";
+  c.fillStyle = "#dcf8ff";
   c.fill();
 
-  c.strokeStyle = "rgba(255,255,255,.55)";
+  c.strokeStyle = "rgba(255,255,255,0.68)";
   c.lineWidth = 1;
   c.beginPath();
   c.moveTo(0, -r);
@@ -119,121 +264,317 @@ export function drawCrystalBadge(c, x, y, amount, align = "right") {
   c.save();
   c.font = `700 16px ${FONT}`;
   const tw = c.measureText(text).width;
-  const h = 28;
-  const w = Math.max(70, tw + 34);
+  const h = 30;
+  const w = Math.max(76, tw + 38);
   const bx = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
 
-  c.fillStyle = "rgba(11,26,42,.82)";
-  roundRect(c, bx, y, w, h, 14);
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, "rgba(22,52,78,0.88)");
+  g.addColorStop(1, "rgba(9,22,36,0.92)");
+  c.fillStyle = g;
+  roundRect(c, bx, y, w, h, 15);
   c.fill();
-  c.strokeStyle = "rgba(95,200,222,.50)";
+  c.strokeStyle = "rgba(115,220,245,0.58)";
   c.lineWidth = 1.4;
   c.stroke();
 
-  drawCrystalIcon(c, bx + 15, y + h / 2, 7);
+  c.fillStyle = "rgba(255,255,255,0.16)";
+  c.fillRect(bx + 14, y + 1.2, w - 28, 1);
 
-  c.fillStyle = COLOR.ice;
+  drawCrystalIcon(c, bx + 16, y + h / 2, 7);
+
+  c.fillStyle = "#e6fbff";
   c.textAlign = "right";
   c.textBaseline = "middle";
-  c.fillText(text, bx + w - 11, y + h / 2 + 1);
+  c.fillText(text, bx + w - 12, y + h / 2 + 0.5);
+  c.restore();
+}
+
+/** Ekran başlığı: üst ince vurgu çizgisi ve keskin tipografi. */
+function drawScreenHeader(c, title, y = 42, align = "center", x = W / 2) {
+  c.save();
+  c.textAlign = align;
+  c.font = `22px ${DISPLAY}`;
+  c.fillStyle = "rgba(0,0,0,0.45)";
+  c.fillText(title, x, y + 2);
+  const g = c.createLinearGradient(0, y - 20, 0, y + 4);
+  g.addColorStop(0, "#f2fdff");
+  g.addColorStop(1, "#8edef0");
+  c.fillStyle = g;
+  c.fillText(title, x, y);
   c.restore();
 }
 
 /* ================= MENÜ ================= */
 
-export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, dailyTower = null, openQuests = 0 }) {
+export function drawMenu(
+  c,
+  {
+    stats,
+    isTouch,
+    crystals = 0,
+    dailyBanner = null,
+    dailyTower = null,
+    openQuests = 0,
+    character = null,
+    cosmetics = null,
+  }
+) {
   const regions = [];
-  veil(c, 0.8);
+  veil(c, 0.82);
 
-  // Sağ üstte Buz Kristali bakiyesi
-  drawCrystalBadge(c, W - 22, 18, crystals, "right");
+  // Üst çubuk: solda günlük seri rozeti, sağda Buz Kristali bakiyesi
+  const streak = stats.streak ?? 0;
+  if (streak >= 1 && (stats.runs > 0 || dailyBanner)) {
+    const label = `🔥 ${streak} GÜN SERİ`;
+    c.save();
+    c.font = `700 13px ${FONT}`;
+    const sw = Math.max(88, c.measureText(label).width + 22);
+    const sx = 20;
+    const sy = 18;
+    const g = c.createLinearGradient(0, sy, 0, sy + 30);
+    g.addColorStop(0, "rgba(255,179,71,0.24)");
+    g.addColorStop(1, "rgba(95,48,10,0.42)");
+    c.fillStyle = g;
+    roundRect(c, sx, sy, sw, 30, 15);
+    c.fill();
+    c.strokeStyle = "rgba(255,196,95,0.52)";
+    c.lineWidth = 1.2;
+    c.stroke();
+    c.fillStyle = COLOR.goldHot;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(label, sx + sw / 2, sy + 15.5);
+    c.restore();
+  }
+  drawCrystalBadge(c, W - 20, 18, crystals, "right");
 
   // Yeni gün giriş ödülü bildirimi
   if (dailyBanner && dailyBanner.amount > 0) {
-    const bw = 276;
+    const bw = 286;
     const bh = 28;
     const bx = W / 2 - bw / 2;
-    const by = 54;
-    c.fillStyle = "rgba(95,200,222,.14)";
-    roundRect(c, bx, by, bw, bh, 14);
-    c.fill();
-    c.strokeStyle = "rgba(168,229,240,.45)";
-    c.lineWidth = 1.2;
-    c.stroke();
-
+    const by = 56;
+    glassCard(c, bx, by, bw, bh, { radius: 14, highlight: true });
     drawCrystalIcon(c, bx + 18, by + bh / 2, 6);
     c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
     c.font = `700 13px ${FONT}`;
-    const label = `GÜNLÜK GİRİŞ: +${dailyBanner.amount} KRİSTAL  ·  ${dailyBanner.streak}. GÜN`;
-    c.fillText(label, W / 2 + 8, by + 18);
+    c.fillText(
+      `GÜNLÜK GİRİŞ: +${dailyBanner.amount} KRİSTAL  ·  ${dailyBanner.streak}. GÜN`,
+      W / 2 + 8,
+      by + 18.5
+    );
   }
 
+  // Hero Başlık: Katmanlı Buz Kule logosu
+  const titleY = dailyBanner && dailyBanner.amount > 0 ? 132 : 126;
+  c.save();
   c.textAlign = "center";
-  c.fillStyle = COLOR.ice;
-  c.font = `34px ${DISPLAY}`;
-  c.fillText("BUZ KULE", W / 2, 138);
+  c.font = `38px ${DISPLAY}`;
+  c.fillStyle = "rgba(0,0,0,0.55)";
+  c.fillText("BUZ KULE", W / 2, titleY + 4);
+  const tg = c.createLinearGradient(0, titleY - 34, 0, titleY + 4);
+  tg.addColorStop(0, "#ffffff");
+  tg.addColorStop(0.55, "#b7f0fc");
+  tg.addColorStop(1, "#5ec5df");
+  c.fillStyle = tg;
+  c.fillText("BUZ KULE", W / 2, titleY);
 
-  c.fillStyle = COLOR.gold;
-  c.font = `600 14px ${FONT}`;
-  c.fillText("NE KADAR HIZLI KOŞARSAN", W / 2, 162);
-  c.fillText("O KADAR YÜKSEĞE ZIPLARSIN", W / 2, 180);
+  // Alt slogan şeridi
+  const tagText = "HIZLAN · ZIPLA · ZİRVEYE TIRMAN";
+  c.font = `700 12px ${FONT}`;
+  const tagW = c.measureText(tagText).width + 24;
+  c.fillStyle = "rgba(255,179,71,0.14)";
+  roundRect(c, W / 2 - tagW / 2, titleY + 12, tagW, 21, 10.5);
+  c.fill();
+  c.strokeStyle = "rgba(255,196,95,0.34)";
+  c.lineWidth = 1;
+  c.stroke();
+  c.fillStyle = COLOR.goldHot;
+  c.fillText(tagText, W / 2, titleY + 26.5);
+  c.restore();
 
-  const lines = isTouch
-    ? ["◀ ▶ koş   ZIPLA (havada: atılım)", "aşağı kaydır → dalış   ·   fenerler çığı iter", "havada altın al → atılımın yenilenir!"]
-    : ["← →  veya  A D   koş    ↓ / S  hızlı iniş", "BOŞLUK  zıpla (havada tekrar bas → atılım)", "havada altın al → atılım yenilenir", "fenerler çığı iter · rüzgâr sütunu yükseltir"];
+  // Canlı Karakter Vitrini + İstatistik Kartı (tıklayınca Karakter ekranına gider)
+  const heroX = 24;
+  const heroY = titleY + 46;
+  const heroW = W - 48;
+  const heroH = 112;
+  glassCard(c, heroX, heroY, heroW, heroH, { radius: 16 });
 
-  c.fillStyle = COLOR.dim;
-  c.font = `600 13px ${FONT}`;
-  lines.forEach((l, i) => c.fillText(l, W / 2, 214 + i * 19));
+  // Sol: Işıklı kaide üzerinde seçili karakter ve takılı kozmetikler
+  const pedX = heroX + 54;
+  const pedY = heroY + 62;
+  const glow = c.createRadialGradient(pedX, pedY, 4, pedX, pedY, 42);
+  glow.addColorStop(0, "rgba(126,242,255,0.26)");
+  glow.addColorStop(1, "rgba(126,242,255,0)");
+  c.fillStyle = glow;
+  c.beginPath();
+  c.arc(pedX, pedY, 42, 0, Math.PI * 2);
+  c.fill();
 
-  if (stats.bestFloor > 0) {
-    c.fillStyle = COLOR.text;
-    c.font = `700 17px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, 308);
+  // Buz kaidesi
+  c.fillStyle = "rgba(168,229,240,0.22)";
+  c.beginPath();
+  c.ellipse(pedX, heroY + 86, 30, 6.5, 0, 0, Math.PI * 2);
+  c.fill();
+
+  const bob = Math.sin(performance.now() / 360) * 2.2;
+  const activeChar = character || CHARACTERS[0];
+  drawCharacterPreview(c, pedX, pedY + bob, activeChar.look, 1.48, false, cosmetics);
+
+  // Sağ: Karakter adı + özellik rozeti + 3 kompakt istatistik kutusu
+  const infoX = heroX + 106;
+  c.textAlign = "left";
+  c.fillStyle = "#f2fbff";
+  c.font = `700 18px ${FONT}`;
+  c.fillText(activeChar.name, infoX, heroY + 28);
+  const nameW = c.measureText(activeChar.name).width;
+
+  const tagPillX = infoX + nameW + 10;
+  c.font = `700 10px ${FONT}`;
+  const tagPillW = c.measureText(activeChar.tag.toUpperCase()).width + 12;
+  c.fillStyle = "rgba(255,179,71,0.18)";
+  roundRect(c, tagPillX, heroY + 14, tagPillW, 17, 6);
+  c.fill();
+  c.strokeStyle = "rgba(255,196,95,0.42)";
+  c.lineWidth = 1;
+  c.stroke();
+  c.fillStyle = COLOR.goldHot;
+  c.fillText(activeChar.tag.toUpperCase(), tagPillX + 6, heroY + 26);
+
+  // 3 mini istatistik hücresi
+  const statItems = [
+    ["REKOR", stats.bestFloor > 0 ? `${stats.bestFloor}. KAT` : "—"],
+    ["OYUN", String(stats.runs || 0)],
+    ["TOPLAM", `${stats.totalFloors || 0} KAT`],
+  ];
+  const cellW = 72;
+  const cellGap = 6;
+  statItems.forEach(([lbl, val], i) => {
+    const cx = infoX + i * (cellW + cellGap);
+    const cy = heroY + 42;
+    c.fillStyle = "rgba(4,12,22,0.52)";
+    roundRect(c, cx, cy, cellW, 54, 9);
+    c.fill();
+    c.strokeStyle = "rgba(168,229,240,0.14)";
+    c.lineWidth = 1;
+    c.stroke();
+
+    c.textAlign = "center";
     c.fillStyle = COLOR.dim;
-    c.font = `600 12px ${FONT}`;
-    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, 326);
-  }
+    c.font = `700 10px ${FONT}`;
+    c.fillText(lbl, cx + cellW / 2, cy + 18);
+    c.fillStyle = i === 0 && stats.bestFloor > 0 ? COLOR.goldHot : COLOR.ice;
+    c.font = `700 15px ${FONT}`;
+    c.fillText(val, cx + cellW / 2, cy + 39);
+  });
 
-  // günlük seri — geri dönme sebebi, o yüzden menüde görünür yerde
-  if ((stats.streak ?? 0) >= 1 && (stats.runs > 0 || dailyBanner)) {
-    c.fillStyle = COLOR.gold;
-    c.font = `700 14px ${FONT}`;
-    c.fillText(stats.streak + " GÜN SERİ", W / 2, 346);
-  }
+  // Karakter vitrinine dokununca karakter seçimini aç
+  regions.push({ x: heroX, y: heroY, w: 100, h: heroH, action: "characters" });
 
-  const bw = 204;
-  const by = 370;
-  button(c, regions, { x: W / 2 - bw / 2, y: by, w: bw, h: 46, label: "OYNA", action: "play", accent: true });
+  // Kompakt tek satır kontrol ipucu
+  const tipY = heroY + heroH + 22;
+  c.textAlign = "center";
+  c.fillStyle = "rgba(155,190,214,0.82)";
+  c.font = `600 12.5px ${FONT}`;
+  c.fillText(
+    isTouch
+      ? "◀ ▶ Koş  ·  ZIPLA (havada: Atılım)  ·  Aşağı kaydır: Dalış"
+      : "← → / A D Koş  ·  BOŞLUK Zıpla & Atılım  ·  ↓ / S Dalış",
+    W / 2,
+    tipY
+  );
 
-  // Sabit tohumlu günlük yarış modu (herkes aynı kuleyi tırmanır)
+  // Ana Eylem Düğmeleri
+  const bw = 244;
+  const bx = W / 2 - bw / 2;
+  const by = tipY + 18;
+  button(c, regions, {
+    x: bx,
+    y: by,
+    w: bw,
+    h: 50,
+    label: "▶  OYNA",
+    action: "play",
+    primary: true,
+  });
+
+  // Sabit tohumlu günlük yarış modu
   const dailyLabel =
     (dailyTower?.bestFloor || 0) > 0
-      ? `GÜNÜN KULESİ · ${dailyTower.bestFloor}. KAT`
-      : "GÜNÜN KULESİ";
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 54, w: bw, h: 36, label: dailyLabel, action: "play-daily", small: true });
-
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 98, w: 98, h: 38, label: "KARAKTER", action: "characters", small: true });
-  button(c, regions, { x: W / 2 + 4, y: by + 98, w: 98, h: 38, label: "MAĞAZA", action: "shop", accent: true, small: true });
-  button(c, regions, { x: W / 2 - bw / 2, y: by + 144, w: 64, h: 34, label: "AYAR", action: "settings", small: true });
-  button(c, regions, { x: W / 2 - 32, y: by + 144, w: 64, h: 34, label: "SKOR", action: "scores", small: true });
+      ? `★ GÜNÜN KULESİ · ${dailyTower.bestFloor}. KAT`
+      : "★ GÜNÜN KULESİ";
   button(c, regions, {
-    x: W / 2 + 38,
-    y: by + 144,
-    w: 64,
-    h: 34,
-    label: openQuests > 0 ? `ÖDÜL·${openQuests}` : "ÖDÜL",
+    x: bx,
+    y: by + 58,
+    w: bw,
+    h: 38,
+    label: dailyLabel,
+    action: "play-daily",
+    accent: true,
+    small: true,
+  });
+
+  // İkinci sıra: KARAKTER + MAĞAZA
+  const halfW = (bw - 10) / 2;
+  button(c, regions, {
+    x: bx,
+    y: by + 104,
+    w: halfW,
+    h: 40,
+    label: "KARAKTER",
+    action: "characters",
+    small: true,
+  });
+  button(c, regions, {
+    x: bx + halfW + 10,
+    y: by + 104,
+    w: halfW,
+    h: 40,
+    label: "MAĞAZA",
+    action: "shop",
+    accent: true,
+    small: true,
+  });
+
+  // Alt 3'lü yardımcı çubuk: AYAR / SKOR / ÖDÜL
+  const thirdW = (bw - 16) / 3;
+  button(c, regions, {
+    x: bx,
+    y: by + 152,
+    w: thirdW,
+    h: 36,
+    label: "AYAR",
+    action: "settings",
+    small: true,
+  });
+  button(c, regions, {
+    x: bx + thirdW + 8,
+    y: by + 152,
+    w: thirdW,
+    h: 36,
+    label: "SKOR",
+    action: "scores",
+    small: true,
+  });
+  button(c, regions, {
+    x: bx + (thirdW + 8) * 2,
+    y: by + 152,
+    w: thirdW,
+    h: 36,
+    label: "ÖDÜL",
     action: "achievements",
     accent: openQuests > 0,
     small: true,
+    badge: openQuests > 0 ? openQuests : null,
   });
 
   c.globalAlpha = blink();
   c.fillStyle = COLOR.goldHot;
-  c.font = `12px ${DISPLAY}`;
+  c.font = `11px ${DISPLAY}`;
   c.textAlign = "center";
-  c.fillText(isTouch ? "BAŞLAMAK İÇİN DOKUN" : "BAŞLAMAK İÇİN BOŞLUK", W / 2, H * 0.94);
+  c.fillText(isTouch ? "BAŞLAMAK İÇİN DOKUN" : "BAŞLAMAK İÇİN BOŞLUK", W / 2, H - 24);
   c.globalAlpha = 1;
 
   return regions;
@@ -243,21 +584,45 @@ export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null, 
 
 export function drawPause(c, { world }) {
   const regions = [];
-  veil(c, 0.78);
+  veil(c, 0.8);
 
-  c.textAlign = "center";
-  c.fillStyle = COLOR.ice;
-  c.font = `26px ${DISPLAY}`;
-  c.fillText("DURAKLATILDI", W / 2, H * 0.3);
+  const cw = 304;
+  const ch = 314;
+  const cx = W / 2 - cw / 2;
+  const cy = H * 0.24;
+  glassCard(c, cx, cy, cw, ch, { radius: 18 });
 
-  c.fillStyle = COLOR.dim;
-  c.font = `600 15px ${FONT}`;
-  c.fillText(world.maxFloor + ". kat  ·  " + Math.floor(world.score) + " puan", W / 2, H * 0.3 + 26);
+  drawScreenHeader(c, "DURAKLATILDI", cy + 44);
 
-  const bw = 190;
-  button(c, regions, { x: W / 2 - bw / 2, y: H * 0.44, w: bw, h: 46, label: "DEVAM ET", action: "resume", accent: true });
-  button(c, regions, { x: W / 2 - bw / 2, y: H * 0.44 + 56, w: bw, h: 40, label: "YENİDEN BAŞLA", action: "play" });
-  button(c, regions, { x: W / 2 - bw / 2, y: H * 0.44 + 104, w: bw, h: 40, label: "ANA MENÜ", action: "menu" });
+  // 2 kompakt durum kutusu (KAT ve SKOR)
+  const chipW = 124;
+  const chipY = cy + 64;
+  const chips = [
+    ["KAT", String(world.maxFloor)],
+    ["SKOR", String(Math.floor(world.score))],
+  ];
+  chips.forEach(([lbl, val], i) => {
+    const px = cx + 22 + i * (chipW + 12);
+    c.fillStyle = "rgba(4,12,22,0.56)";
+    roundRect(c, px, chipY, chipW, 50, 10);
+    c.fill();
+    c.strokeStyle = "rgba(168,229,240,0.16)";
+    c.lineWidth = 1;
+    c.stroke();
+    c.textAlign = "center";
+    c.fillStyle = COLOR.dim;
+    c.font = `700 10px ${FONT}`;
+    c.fillText(lbl, px + chipW / 2, chipY + 17);
+    c.fillStyle = i === 0 ? "#f2fbff" : COLOR.ice;
+    c.font = `700 22px ${FONT}`;
+    c.fillText(val, px + chipW / 2, chipY + 40);
+  });
+
+  const bw = 228;
+  const bx = W / 2 - bw / 2;
+  button(c, regions, { x: bx, y: cy + 132, w: bw, h: 48, label: "▶  DEVAM ET", action: "resume", primary: true });
+  button(c, regions, { x: bx, y: cy + 190, w: bw, h: 42, label: "YENİDEN BAŞLA", action: "play" });
+  button(c, regions, { x: bx, y: cy + 242, w: bw, h: 42, label: "ANA MENÜ", action: "menu" });
 
   return regions;
 }
@@ -284,67 +649,98 @@ export function drawDead(
   }
 ) {
   const regions = [];
-  veil(c, 0.86);
+  veil(c, 0.88);
 
   // Sağ üstte güncel Buz Kristali bakiyesi (sayarak artar)
-  drawCrystalBadge(c, W - 22, 18, crystals, "right");
+  drawCrystalBadge(c, W - 20, 18, crystals, "right");
 
+  // Başlık
+  c.save();
   c.textAlign = "center";
-  c.fillStyle = COLOR.danger;
-  c.font = `26px ${DISPLAY}`;
-  c.fillText("DÜŞTÜN", W / 2, 92);
+  c.font = `28px ${DISPLAY}`;
+  c.fillStyle = "rgba(0,0,0,0.55)";
+  c.fillText("DÜŞTÜN", W / 2, 82);
+  c.fillStyle = "#ff6b70";
+  c.fillText("DÜŞTÜN", W / 2, 80);
+  c.restore();
 
   if (world.mode === "daily" && world.dailyDate) {
+    c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
     c.font = `700 12px ${FONT}`;
-    c.fillText(`GÜNÜN KULESİ · ${world.dailyDate}`, W / 2, 110);
+    c.fillText(`★ GÜNÜN KULESİ · ${world.dailyDate}`, W / 2, 100);
   }
 
-  c.fillStyle = COLOR.dim;
-  c.font = `600 12px ${FONT}`;
-  c.fillText("ULAŞTIĞIN KAT", W / 2, 128);
-  c.fillStyle = COLOR.text;
-  c.font = `700 54px ${FONT}`;
-  c.fillText(String(world.maxFloor), W / 2, 174);
+  // Ana Özet Kartı (Büyük kat numarası + 3 alt metrik)
+  const cardX = 24;
+  const cardY = 110;
+  const cardW = W - 48;
+  const cardH = 142;
+  const isNewRecord =
+    (world.mode === "daily" && lastRun?.newDailyRecord) || lastRun?.newFloorRecord;
+  glassCard(c, cardX, cardY, cardW, cardH, { radius: 16, highlight: Boolean(isNewRecord) });
 
-  // üç sütunlu özet
-  const row = 210;
+  c.textAlign = "center";
+  c.fillStyle = isNewRecord ? COLOR.goldHot : COLOR.dim;
+  c.font = `700 11px ${FONT}`;
+  c.fillText(
+    isNewRecord
+      ? world.mode === "daily"
+        ? "★ GÜNÜN REKORU!"
+        : "★ YENİ REKOR!"
+      : "ULAŞTIĞIN KAT",
+    W / 2,
+    cardY + 20
+  );
+
+  c.fillStyle = "#f4fcff";
+  c.font = `700 50px ${FONT}`;
+  c.fillText(String(world.maxFloor), W / 2, cardY + 66);
+
+  // Üç cam alt istatistik kutusu
   const cols = [
     ["SKOR", String(Math.floor(world.score))],
     ["EN İYİ COMBO", String(world.combo.best)],
-    ["ZIPLAMA", String(world.player.jumpCount)],
+    ["REKOR", `${Math.max(stats.bestFloor, world.maxFloor)}. KAT`],
   ];
+  const subW = (cardW - 36) / 3;
   cols.forEach(([label, val], i) => {
-    const cx = W / 2 + (i - 1) * 110;
+    const sx = cardX + 12 + i * (subW + 6);
+    const sy = cardY + 80;
+    c.fillStyle = "rgba(4,12,22,0.52)";
+    roundRect(c, sx, sy, subW, 50, 9);
+    c.fill();
+    c.strokeStyle = "rgba(168,229,240,0.14)";
+    c.lineWidth = 1;
+    c.stroke();
+
     c.fillStyle = COLOR.dim;
-    c.font = `600 11px ${FONT}`;
-    c.fillText(label, cx, row);
-    c.fillStyle = COLOR.ice;
-    c.font = `700 23px ${FONT}`;
-    c.fillText(val, cx, row + 24);
+    c.font = `700 10px ${FONT}`;
+    c.fillText(label, sx + subW / 2, sy + 17);
+    c.fillStyle = i === 2 && isNewRecord ? COLOR.goldHot : COLOR.ice;
+    c.font = `700 17px ${FONT}`;
+    c.fillText(val, sx + subW / 2, sy + 39);
   });
 
-  // Bu oyunda kazanılan Buz Kristali kutusu
-  const boxW = 300;
-  const boxH = 50;
-  const boxX = W / 2 - boxW / 2;
-  const boxY = 252;
-  c.fillStyle = "rgba(95,200,222,.10)";
-  roundRect(c, boxX, boxY, boxW, boxH, 11);
-  c.fill();
-  c.strokeStyle = "rgba(95,200,222,.35)";
-  c.lineWidth = 1.2;
-  c.stroke();
-
+  // Bu oyunda kazanılan Buz Kristali kartı
+  const boxX = 24;
+  const boxY = 264;
+  const boxW = W - 48;
+  const boxH = 56;
   const totalEarned = runCrystals?.total ?? 0;
+  glassCard(c, boxX, boxY, boxW, boxH, {
+    radius: 13,
+    border: totalEarned > 0 ? "rgba(115,220,245,0.48)" : "rgba(168,229,240,0.18)",
+  });
+
   const shown = totalEarned > 0 ? earnedShown : 0;
-  drawCrystalIcon(c, boxX + 24, boxY + 25, 9);
+  drawCrystalIcon(c, boxX + 28, boxY + 28, 10);
 
   c.textAlign = "left";
   c.fillStyle = totalEarned > 0 ? COLOR.goldHot : COLOR.dim;
-  c.font = `700 19px ${FONT}`;
+  c.font = `700 20px ${FONT}`;
   const titleSuffix = runCrystals?.doubled ? " (2X)" : "";
-  c.fillText("+" + shown + " BUZ KRİSTALİ" + titleSuffix, boxX + 42, boxY + 23);
+  c.fillText("+" + shown + " BUZ KRİSTALİ" + titleSuffix, boxX + 48, boxY + 25);
 
   c.fillStyle = COLOR.ice;
   c.font = `600 12px ${FONT}`;
@@ -355,48 +751,46 @@ export function drawDead(
   const detail = parts.length
     ? parts.join("  +  ")
     : "Kat çıkarak, coin toplayarak ve combo ile kristal kazan";
-  c.fillText(detail, boxX + 42, boxY + 41);
+  c.fillText(detail, boxX + 48, boxY + 44);
 
-  c.textAlign = "center";
-  if (world.mode === "daily" && lastRun?.newDailyRecord) {
-    c.fillStyle = COLOR.gold;
-    c.font = `14px ${DISPLAY}`;
-    c.fillText("GÜNÜN REKORU!", W / 2, 328);
-  } else if (lastRun?.newFloorRecord) {
-    c.fillStyle = COLOR.gold;
-    c.font = `14px ${DISPLAY}`;
-    c.fillText("YENİ REKOR!", W / 2, 328);
-  } else {
-    c.fillStyle = COLOR.dim;
-    c.font = `600 14px ${FONT}`;
-    c.fillText("REKOR  " + Math.max(stats.bestFloor, world.maxFloor) + ". KAT", W / 2, 328);
-  }
-
-  // Bu oyunda açılanlar — ödülü hemen göstermek geri dönüşü besliyor
+  // Bu oyunda açılan karakter/başarım bildirimi
   if (unlocks?.length) {
-    c.fillStyle = COLOR.ice;
-    c.font = `600 12px ${FONT}`;
-    const line = unlocks.slice(0, 2).join("  ·  ");
-    c.fillText("AÇILDI:  " + line, W / 2, 349);
+    const ux = 24;
+    const uy = 330;
+    const uw = W - 48;
+    c.fillStyle = "rgba(126,245,181,0.12)";
+    roundRect(c, ux, uy, uw, 26, 9);
+    c.fill();
+    c.strokeStyle = "rgba(126,245,181,0.42)";
+    c.lineWidth = 1;
+    c.stroke();
+    c.textAlign = "center";
+    c.fillStyle = "#8ef7bf";
+    c.font = `700 12.5px ${FONT}`;
+    c.fillText("★ AÇILDI:  " + unlocks.slice(0, 2).join("  ·  "), W / 2, uy + 17);
   }
 
   if (canRestart) {
     // İsteğe bağlı ödüllü reklam teklifleri: geri sayım veya baskı yok
     const offerY = 368;
+    const bw = 244;
+    const bx = W / 2 - bw / 2;
+
     if (canContinue && canDouble) {
+      const ow = 148;
       button(c, regions, {
-        x: W / 2 - 144,
+        x: W / 2 - ow - 5,
         y: offerY,
-        w: 140,
+        w: ow,
         h: 40,
         label: "DEVAM (REKLAM)",
         action: "ad-continue",
         small: true,
       });
       button(c, regions, {
-        x: W / 2 + 4,
+        x: W / 2 + 5,
         y: offerY,
-        w: 140,
+        w: ow,
         h: 40,
         label: `2X (+${doubleAmount})`,
         action: "ad-double",
@@ -404,9 +798,9 @@ export function drawDead(
       });
     } else if (canContinue) {
       button(c, regions, {
-        x: W / 2 - 110,
+        x: bx,
         y: offerY,
-        w: 220,
+        w: bw,
         h: 40,
         label: "DEVAM ET (REKLAM)",
         action: "ad-continue",
@@ -414,9 +808,9 @@ export function drawDead(
       });
     } else if (canDouble) {
       button(c, regions, {
-        x: W / 2 - 110,
+        x: bx,
         y: offerY,
-        w: 220,
+        w: bw,
         h: 40,
         label: `2X KRİSTAL (+${doubleAmount})`,
         action: "ad-double",
@@ -425,25 +819,50 @@ export function drawDead(
     }
 
     // TEKRAR OYNA her zaman belirgin, sabit ve kolayca erişilebilir
-    const bw = 220;
     const playY = 422;
-    button(c, regions, { x: W / 2 - bw / 2, y: playY, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
-    button(c, regions, { x: W / 2 - bw / 2, y: playY + 54, w: 106, h: 38, label: "PAYLAŞ", action: "share", small: true });
-    button(c, regions, { x: W / 2 + 4, y: playY + 54, w: 106, h: 38, label: "MENÜ", action: "menu", small: true });
+    button(c, regions, {
+      x: bx,
+      y: playY,
+      w: bw,
+      h: 50,
+      label: "▶  TEKRAR OYNA",
+      action: "play",
+      primary: true,
+    });
+
+    const halfW = (bw - 10) / 2;
+    button(c, regions, {
+      x: bx,
+      y: playY + 58,
+      w: halfW,
+      h: 40,
+      label: "PAYLAŞ",
+      action: "share",
+      small: true,
+    });
+    button(c, regions, {
+      x: bx + halfW + 10,
+      y: playY + 58,
+      w: halfW,
+      h: 40,
+      label: "MENÜ",
+      action: "menu",
+      small: true,
+    });
 
     const feedback = adFeedback || shareState;
     if (feedback?.text) {
       c.textAlign = "center";
       c.fillStyle = feedback.ok ? COLOR.ice : COLOR.danger;
-      c.font = `600 13px ${FONT}`;
-      c.fillText(feedback.text, W / 2, playY + 112);
+      c.font = `700 13px ${FONT}`;
+      c.fillText(feedback.text, W / 2, playY + 120);
     }
 
     c.globalAlpha = blink();
     c.fillStyle = COLOR.goldHot;
     c.font = `11px ${DISPLAY}`;
     c.textAlign = "center";
-    c.fillText(isTouch ? "TEKRAR İÇİN DOKUN" : "TEKRAR İÇİN BOŞLUK", W / 2, 658);
+    c.fillText(isTouch ? "TEKRAR İÇİN DOKUN" : "TEKRAR İÇİN BOŞLUK", W / 2, H - 24);
     c.globalAlpha = 1;
   }
 
@@ -452,61 +871,103 @@ export function drawDead(
 
 /* ================= KARAKTER SEÇİMİ ================= */
 
+/** Karakterin hız ve zıplama hissini görselleştiren mini stat çubuğu. */
+function drawMiniBar(c, x, y, w, label, ratio, col) {
+  c.save();
+  c.textAlign = "left";
+  c.fillStyle = COLOR.dim;
+  c.font = `700 9.5px ${FONT}`;
+  c.fillText(label, x, y + 6);
+
+  const bx = x + 36;
+  const bw = w - 36;
+  c.fillStyle = "rgba(255,255,255,0.10)";
+  roundRect(c, bx, y, bw, 5.5, 3);
+  c.fill();
+  c.fillStyle = col;
+  roundRect(c, bx, y, Math.max(8, bw * Math.min(1, Math.max(0.2, ratio))), 5.5, 3);
+  c.fill();
+  c.restore();
+}
+
 export function drawCharacters(c, { stats, selectedId }) {
   const regions = [];
   veil(c, 0.92);
 
+  drawScreenHeader(c, "KARAKTER", 54);
   c.textAlign = "center";
-  c.fillStyle = COLOR.ice;
-  c.font = `22px ${DISPLAY}`;
-  c.fillText("KARAKTER", W / 2, H * 0.11);
+  c.fillStyle = COLOR.dim;
+  c.font = `600 12.5px ${FONT}`;
+  c.fillText("Her karakterin hız ve zıplama hissi farklı · Oynayarak açılır", W / 2, 74);
 
-  const rowH = 82;
-  const x = 30;
-  const w = W - 60;
-  let y = H * 0.16;
+  const rowH = 98;
+  const x = 22;
+  const w = W - 44;
+  let y = 92;
 
   for (const ch of CHARACTERS) {
     const open = isUnlocked(ch, stats);
     const selected = ch.id === selectedId;
+    const cardH = rowH - 10;
 
-    c.fillStyle = selected ? "rgba(255,179,71,.13)" : "rgba(255,255,255,.045)";
-    roundRect(c, x, y, w, rowH - 10, 12);
+    glassCard(c, x, y, w, cardH, { radius: 14, highlight: selected });
+
+    // Sol önizleme yuvası
+    c.fillStyle = "rgba(4,12,22,0.62)";
+    roundRect(c, x + 10, y + 10, 62, cardH - 20, 10);
     c.fill();
-    c.strokeStyle = selected ? "rgba(255,179,71,.6)" : "rgba(168,229,240,.16)";
-    c.lineWidth = selected ? 2 : 1;
-    c.stroke();
+    drawCharacterPreview(c, x + 41, y + cardH / 2 + 4, ch.look, 1.15, !open);
 
-    drawCharacterPreview(c, x + 42, y + 34, ch.look, 1.05, !open);
-
+    const tx = x + 84;
     c.textAlign = "left";
     if (open) {
-      c.fillStyle = selected ? COLOR.goldHot : COLOR.text;
-      c.font = `700 19px ${FONT}`;
-      c.fillText(ch.name, x + 78, y + 24);
+      c.fillStyle = selected ? COLOR.goldHot : "#f2fbff";
+      c.font = `700 18px ${FONT}`;
+      c.fillText(ch.name, tx, y + 24);
 
-      c.fillStyle = selected ? COLOR.gold : COLOR.ice;
-      c.font = `600 11px ${FONT}`;
-      c.fillText(ch.tag.toUpperCase(), x + 78 + c.measureText(ch.name).width + 34, y + 23);
+      // Etiket rozeti
+      const tagX = tx + c.measureText(ch.name).width + 10;
+      c.font = `700 10px ${FONT}`;
+      const tw = c.measureText(ch.tag.toUpperCase()).width + 10;
+      c.fillStyle = selected ? "rgba(255,179,71,0.22)" : "rgba(168,229,240,0.14)";
+      roundRect(c, tagX, y + 11, tw, 16, 5);
+      c.fill();
+      c.fillStyle = selected ? COLOR.goldHot : COLOR.ice;
+      c.fillText(ch.tag.toUpperCase(), tagX + 5, y + 22.5);
 
-      c.fillStyle = COLOR.dim;
-      c.font = `600 12px ${FONT}`;
-      wrapText(c, ch.desc, x + 78, y + 42, w - 96, 14, 2);
+      if (selected) {
+        c.textAlign = "right";
+        c.fillStyle = COLOR.goldHot;
+        c.font = `700 11px ${FONT}`;
+        c.fillText("✓ SEÇİLİ", x + w - 12, y + 23);
+        c.textAlign = "left";
+      }
 
-      regions.push({ x, y, w, h: rowH - 10, action: "pick:" + ch.id });
+      c.fillStyle = "rgba(182,206,222,0.82)";
+      c.font = `600 11.5px ${FONT}`;
+      wrapText(c, ch.desc, tx, y + 42, w - 98, 13, 2);
+
+      // Hız ve Zıplama görsel stat çubukları
+      const spd = ((ch.mods?.maxSpeed || 1) - 0.78) / 0.45;
+      const jmp = ((ch.mods?.jump || 1) - 0.8) / 0.42;
+      const halfBar = (w - 104) / 2;
+      drawMiniBar(c, tx, y + cardH - 17, halfBar, "HIZ", spd, COLOR.ice);
+      drawMiniBar(c, tx + halfBar + 10, y + cardH - 17, halfBar, "ZIPLA", jmp, COLOR.gold);
+
+      regions.push({ x, y, w, h: cardH, action: "pick:" + ch.id });
     } else {
-      c.fillStyle = "rgba(111,139,160,.7)";
-      c.font = `700 19px ${FONT}`;
-      c.fillText("🔒 Kilitli", x + 78, y + 28);
+      c.fillStyle = "rgba(130,158,178,0.85)";
+      c.font = `700 18px ${FONT}`;
+      c.fillText("🔒 Kilitli", tx, y + 34);
       c.fillStyle = COLOR.gold;
-      c.font = `600 13px ${FONT}`;
-      c.fillText(unlockLabel(ch), x + 78, y + 48);
+      c.font = `700 13px ${FONT}`;
+      c.fillText(unlockLabel(ch), tx, y + 56);
     }
 
     y += rowH;
   }
 
-  button(c, regions, { x: W / 2 - 95, y: H * 0.88, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+  button(c, regions, { x: W / 2 - 100, y: H - 56, w: 200, h: 42, label: "GERİ", action: "menu", accent: true });
   return regions;
 }
 
@@ -516,28 +977,36 @@ export function drawAchievements(c, { unlockedIds, stats, dailyQuests = [], tab 
   const regions = [];
   veil(c, 0.92);
 
-  c.textAlign = "left";
-  c.fillStyle = COLOR.ice;
-  c.font = `20px ${DISPLAY}`;
-  c.fillText("ÖDÜLLER", 24, 40);
-  drawCrystalBadge(c, W - 22, 18, crystals, "right");
+  drawScreenHeader(c, "ÖDÜLLER", 40, "left", 22);
+  drawCrystalBadge(c, W - 20, 18, crystals, "right");
 
   // 2 sekme: GÜNLÜK GÖREVLER / BAŞARIMLAR
+  const segX = 20;
+  const segY = 56;
+  const segW = W - 40;
+  c.fillStyle = "rgba(6,16,28,0.75)";
+  roundRect(c, segX, segY, segW, 36, 11);
+  c.fill();
+  c.strokeStyle = "rgba(168,229,240,0.18)";
+  c.lineWidth = 1;
+  c.stroke();
+
+  const tabW = (segW - 10) / 2;
   button(c, regions, {
-    x: 24,
-    y: 54,
-    w: 170,
-    h: 32,
+    x: segX + 3,
+    y: segY + 3,
+    w: tabW,
+    h: 30,
     label: "GÜNLÜK GÖREVLER",
     action: "rewards-tab:quests",
     accent: tab === "quests",
     small: true,
   });
   button(c, regions, {
-    x: 206,
-    y: 54,
-    w: 170,
-    h: 32,
+    x: segX + tabW + 7,
+    y: segY + 3,
+    w: tabW,
+    h: 30,
     label: `BAŞARIM (${unlockedIds.length}/${ACHIEVEMENTS.length})`,
     action: "rewards-tab:achievements",
     accent: tab === "achievements",
@@ -547,100 +1016,115 @@ export function drawAchievements(c, { unlockedIds, stats, dailyQuests = [], tab 
   if (tab === "quests") {
     c.textAlign = "center";
     c.fillStyle = COLOR.dim;
-    c.font = `600 13px ${FONT}`;
+    c.font = `600 12.5px ${FONT}`;
     c.fillText("Her gün 3 yeni görev — tamamladığın an kristal hesabına geçer", W / 2, 112);
 
-    const x = 24;
-    const w = W - 48;
-    let y = 132;
-    const cardH = 114;
+    const x = 22;
+    const w = W - 44;
+    let y = 128;
+    const cardH = 118;
 
     for (const q of dailyQuests) {
-      c.fillStyle = q.done ? "rgba(126,245,181,0.10)" : "rgba(255,255,255,0.045)";
-      roundRect(c, x, y, w, cardH, 12);
+      glassCard(c, x, y, w, cardH, {
+        radius: 14,
+        border: q.done ? "rgba(126,245,181,0.58)" : "rgba(168,229,240,0.20)",
+        fillTop: q.done ? "rgba(42,115,82,0.34)" : undefined,
+        fillBot: q.done ? "rgba(10,34,26,0.72)" : undefined,
+      });
+
+      c.textAlign = "left";
+      c.fillStyle = q.done ? "#8ef7bf" : "#f2fbff";
+      c.font = `700 18px ${FONT}`;
+      c.fillText((q.done ? "✓ " : "") + q.name, x + 14, y + 29);
+
+      // Sağ üstte ödül rozeti
+      const rewardLabel = q.done ? "ALINDI" : `+${q.reward} KRİSTAL`;
+      c.font = `700 12px ${FONT}`;
+      const rw = c.measureText(rewardLabel).width + 16;
+      c.fillStyle = q.done ? "rgba(126,245,181,0.18)" : "rgba(255,179,71,0.18)";
+      roundRect(c, x + w - rw - 12, y + 12, rw, 22, 11);
       c.fill();
-      c.strokeStyle = q.done ? "rgba(126,245,181,0.55)" : "rgba(168,229,240,0.18)";
-      c.lineWidth = q.done ? 1.6 : 1;
-      c.stroke();
+      c.textAlign = "center";
+      c.fillStyle = q.done ? "#8ef7bf" : COLOR.goldHot;
+      c.fillText(rewardLabel, x + w - rw / 2 - 12, y + 27);
 
       c.textAlign = "left";
-      c.fillStyle = q.done ? "#7ef5b5" : COLOR.text;
-      c.font = `700 17px ${FONT}`;
-      c.fillText((q.done ? "✓ " : "") + q.name, x + 14, y + 28);
-
-      // Sağ üstte kristal ödülü
-      c.textAlign = "right";
-      c.fillStyle = q.done ? "#7ef5b5" : COLOR.goldHot;
-      c.font = `700 14px ${FONT}`;
-      c.fillText(q.done ? "ALINDI" : `+${q.reward} KRİSTAL`, x + w - 14, y + 27);
-
-      c.textAlign = "left";
-      c.fillStyle = COLOR.dim;
+      c.fillStyle = "rgba(182,206,222,0.82)";
       c.font = `600 13px ${FONT}`;
-      c.fillText(q.desc, x + 14, y + 50);
+      c.fillText(q.desc, x + 14, y + 52);
 
       // İlerleme çubuğu
       const barX = x + 14;
-      const barY = y + 72;
+      const barY = y + 74;
       const barW = w - 28;
-      const barH = 10;
+      const barH = 11;
       const pct = Math.min(1, q.target > 0 ? q.value / q.target : 0);
-      c.fillStyle = "rgba(255,255,255,0.10)";
-      roundRect(c, barX, barY, barW, barH, 5);
+      c.fillStyle = "rgba(4,12,22,0.68)";
+      roundRect(c, barX, barY, barW, barH, 5.5);
       c.fill();
       if (pct > 0) {
-        c.fillStyle = q.done ? "#7ef5b5" : COLOR.gold;
-        roundRect(c, barX, barY, Math.max(10, barW * pct), barH, 5);
+        const pg = c.createLinearGradient(barX, 0, barX + barW, 0);
+        if (q.done) {
+          pg.addColorStop(0, "#5ce09e");
+          pg.addColorStop(1, "#a2ffd0");
+        } else {
+          pg.addColorStop(0, "#7ef2ff");
+          pg.addColorStop(1, COLOR.gold);
+        }
+        c.fillStyle = pg;
+        roundRect(c, barX, barY, Math.max(11, barW * pct), barH, 5.5);
         c.fill();
       }
 
       c.textAlign = "right";
       c.fillStyle = COLOR.ice;
       c.font = `700 12px ${FONT}`;
-      c.fillText(`${q.value} / ${q.target}`, x + w - 14, y + 99);
+      c.fillText(`${q.value} / ${q.target}`, x + w - 14, y + 104);
 
       y += cardH + 14;
     }
 
-    button(c, regions, { x: W / 2 - 95, y: H - 58, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+    button(c, regions, { x: W / 2 - 100, y: H - 56, w: 200, h: 42, label: "GERİ", action: "menu", accent: true });
     return regions;
   }
 
   // BAŞARIMLAR sekmesi
-  const x = 26;
-  const w = W - 52;
-  let y = 102;
+  const x = 22;
+  const w = W - 44;
+  let y = 104;
   const rowH = 40;
 
   for (const a of ACHIEVEMENTS) {
     const got = unlockedIds.includes(a.id);
 
-    c.fillStyle = got ? "rgba(255,179,71,.10)" : "rgba(255,255,255,.035)";
-    roundRect(c, x, y, w, rowH - 6, 8);
-    c.fill();
+    glassCard(c, x, y, w, rowH - 5, {
+      radius: 9,
+      highlight: got,
+      border: got ? "rgba(255,196,95,0.48)" : "rgba(168,229,240,0.12)",
+    });
 
     c.textAlign = "left";
-    c.fillStyle = got ? COLOR.goldHot : "rgba(111,139,160,.75)";
+    c.fillStyle = got ? COLOR.goldHot : "rgba(130,158,178,0.8)";
     c.font = `700 14px ${FONT}`;
-    c.fillText((got ? "★ " : "☆ ") + a.name, x + 10, y + 17);
+    c.fillText((got ? "★ " : "☆ ") + a.name, x + 12, y + 16.5);
 
-    c.fillStyle = got ? "rgba(219,238,247,.65)" : "rgba(111,139,160,.5)";
+    c.fillStyle = got ? "rgba(225,244,252,0.75)" : "rgba(111,139,160,0.62)";
     c.font = `600 11px ${FONT}`;
-    c.fillText(a.desc, x + 10, y + 30);
+    c.fillText(a.desc, x + 12, y + 29.5);
 
     y += rowH;
   }
 
   c.textAlign = "center";
   c.fillStyle = COLOR.dim;
-  c.font = `600 11px ${FONT}`;
+  c.font = `600 11.5px ${FONT}`;
   c.fillText(
     `En uzun seri: ${stats.bestStreak ?? 0} gün  ·  ${stats.totalWallBounces ?? 0} duvar sekmesi`,
     W / 2,
-    H * 0.88
+    H - 68
   );
 
-  button(c, regions, { x: W / 2 - 95, y: H * 0.91, w: 190, h: 38, label: "GERİ", action: "menu", accent: true });
+  button(c, regions, { x: W / 2 - 100, y: H - 56, w: 200, h: 40, label: "GERİ", action: "menu", accent: true });
   return regions;
 }
 
@@ -669,88 +1153,82 @@ export function drawSettings(c, { settings, confirmWipe = false, notice = "", sh
   const regions = [];
   veil(c, 0.9);
 
-  c.textAlign = "center";
-  c.fillStyle = COLOR.ice;
-  c.font = `22px ${DISPLAY}`;
-  c.fillText("AYARLAR", W / 2, H * 0.18);
+  drawScreenHeader(c, "AYARLAR", H * 0.16);
 
-  const x = 48;
-  const w = W - 96;
-  let y = H * 0.25;
+  const x = 36;
+  const w = W - 72;
+  let y = H * 0.22;
 
   // Onay kutusu açıkken arka plandaki düğmeler tıklanamasın
   const targetRegions = confirmWipe ? [] : regions;
 
   toggle(c, targetRegions, { x, y, w, label: "Ses efektleri", on: settings.sound, action: "toggle:sound" });
-  y += 44;
+  y += 52;
   toggle(c, targetRegions, { x, y, w, label: "Müzik", on: settings.music, action: "toggle:music" });
-  y += 44;
+  y += 52;
   toggle(c, targetRegions, { x, y, w, label: "Titreşim", on: settings.haptics, action: "toggle:haptics" });
 
   if (notice && !confirmWipe) {
     c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
-    c.font = `600 13px ${FONT}`;
+    c.font = `700 13px ${FONT}`;
     c.fillText(notice, W / 2, H * 0.56);
   }
 
-  const baseY = H * 0.61;
-  button(c, targetRegions, { x: W / 2 - 105, y: baseY, w: 210, h: 42, label: "GERİ", action: "menu", accent: true });
-  let nextY = baseY + 52;
+  const baseY = H * 0.60;
+  button(c, targetRegions, { x: W / 2 - 110, y: baseY, w: 220, h: 44, label: "GERİ", action: "menu", primary: true });
+  let nextY = baseY + 56;
 
   // Satın alımları geri yükle: yalnızca gerçek para görünür (13+) oyuncularda gösterilir
   if (showRestore) {
     button(c, targetRegions, {
-      x: W / 2 - 105,
+      x: W / 2 - 110,
       y: nextY,
-      w: 210,
-      h: 34,
+      w: 220,
+      h: 36,
       label: "SATIN ALIMLARI GERİ YÜKLE",
       action: "restore-purchases",
       small: true,
     });
-    nextY += 42;
+    nextY += 44;
   }
 
   button(c, targetRegions, {
-    x: W / 2 - 105,
+    x: W / 2 - 110,
     y: nextY,
-    w: 210,
-    h: 34,
+    w: 220,
+    h: 36,
     label: "İLERLEMEYİ SIFIRLA",
     action: "wipe-ask",
+    danger: true,
     small: true,
   });
 
   // Sıfırlama onay penceresi
   if (confirmWipe) {
-    veil(c, 0.72);
-    const bx = 34;
-    const bw = W - 68;
-    const bh = 210;
-    const by = H * 0.34;
+    veil(c, 0.78);
+    const bx = 30;
+    const bw = W - 60;
+    const bh = 216;
+    const by = H * 0.33;
 
-    c.fillStyle = "#0b1a2a";
-    roundRect(c, bx, by, bw, bh, 14);
-    c.fill();
-    c.strokeStyle = "rgba(255,90,95,.55)";
-    c.lineWidth = 2;
-    c.stroke();
+    glassCard(c, bx, by, bw, bh, { radius: 16, border: "rgba(255,105,110,0.68)" });
 
     c.textAlign = "center";
-    c.fillStyle = COLOR.danger;
-    c.font = `17px ${DISPLAY}`;
-    c.fillText("EMİN MİSİN?", W / 2, by + 38);
+    c.fillStyle = "#ff787c";
+    c.font = `18px ${DISPLAY}`;
+    c.fillText("EMİN MİSİN?", W / 2, by + 40);
 
-    c.fillStyle = COLOR.text;
-    c.font = `600 14px ${FONT}`;
-    c.fillText("Rekor, skorlar ve başarımlar silinir.", W / 2, by + 74);
+    c.fillStyle = "#f2fbff";
+    c.font = `600 14.5px ${FONT}`;
+    c.fillText("Rekor, skorlar ve başarımlar silinir.", W / 2, by + 78);
     c.fillStyle = COLOR.ice;
     c.font = `600 13px ${FONT}`;
-    c.fillText("Gerçek parayla alınanlar korunur.", W / 2, by + 98);
+    c.fillText("Gerçek parayla alınanlar korunur.", W / 2, by + 102);
 
-    button(c, regions, { x: bx + 16, y: by + 136, w: (bw - 44) / 2, h: 42, label: "VAZGEÇ", action: "wipe-cancel", small: true });
-    button(c, regions, { x: bx + 28 + (bw - 44) / 2, y: by + 136, w: (bw - 44) / 2, h: 42, label: "SIFIRLA", action: "wipe-confirm", danger: true, small: true });
+    const halfBtn = (bw - 44) / 2;
+    button(c, regions, { x: bx + 16, y: by + 144, w: halfBtn, h: 44, label: "VAZGEÇ", action: "wipe-cancel", small: true });
+    button(c, regions, { x: bx + 28 + halfBtn, y: by + 144, w: halfBtn, h: 44, label: "SIFIRLA", action: "wipe-confirm", danger: true, small: true });
   }
 
   return regions;
@@ -762,44 +1240,66 @@ export function drawScores(c, { scores, stats }) {
   const regions = [];
   veil(c, 0.9);
 
-  c.textAlign = "center";
-  c.fillStyle = COLOR.ice;
-  c.font = `22px ${DISPLAY}`;
-  c.fillText("EN İYİ 10", W / 2, H * 0.16);
+  drawScreenHeader(c, "EN İYİ 10", 66);
+
+  const cardX = 24;
+  const cardY = 92;
+  const cardW = W - 48;
+  const cardH = 382;
+  glassCard(c, cardX, cardY, cardW, cardH, { radius: 16 });
 
   if (!scores.length) {
+    c.textAlign = "center";
     c.fillStyle = COLOR.dim;
     c.font = `600 15px ${FONT}`;
-    c.fillText("Henüz kayıt yok.", W / 2, H * 0.34);
+    c.fillText("Henüz kayıt yok. İlk tırmanışını yap!", W / 2, cardY + 180);
   } else {
-    const x0 = 52;
-    const x1 = W - 52;
     scores.slice(0, 10).forEach((s, i) => {
-      const y = H * 0.23 + i * 26;
+      const ry = cardY + 14 + i * 35;
+      const rh = 30;
+      if (i % 2 === 0) {
+        c.fillStyle = i === 0 ? "rgba(255,196,95,0.11)" : "rgba(255,255,255,0.035)";
+        roundRect(c, cardX + 10, ry, cardW - 20, rh, 7);
+        c.fill();
+      }
+
+      // Sıra madalyonu (#1 altın, #2 gümüş, #3 bronz)
+      const rankCol =
+        i === 0 ? "#ffd166" : i === 1 ? "#d4e4f0" : i === 2 ? "#e09f6d" : COLOR.dim;
+      c.fillStyle = i < 3 ? "rgba(255,255,255,0.10)" : "transparent";
+      roundRect(c, cardX + 16, ry + 4, 28, 22, 6);
+      c.fill();
+
+      c.textAlign = "center";
+      c.fillStyle = rankCol;
+      c.font = `700 13px ${FONT}`;
+      c.fillText(`#${i + 1}`, cardX + 30, ry + 19);
+
       c.textAlign = "left";
-      c.fillStyle = i === 0 ? COLOR.gold : COLOR.dim;
-      c.font = `700 14px ${FONT}`;
-      c.fillText(String(i + 1).padStart(2, "0"), x0, y);
-      c.fillStyle = i === 0 ? COLOR.goldHot : COLOR.text;
-      c.font = `600 15px ${FONT}`;
-      c.fillText(s.floor + ". kat", x0 + 28, y);
+      c.fillStyle = i === 0 ? COLOR.goldHot : "#e8f6fd";
+      c.font = `700 15px ${FONT}`;
+      c.fillText(`${s.floor}. kat`, cardX + 56, ry + 19.5);
+
       c.textAlign = "right";
       c.fillStyle = COLOR.ice;
       c.font = `700 15px ${FONT}`;
-      c.fillText(String(Math.floor(s.score)), x1, y);
+      c.fillText(String(Math.floor(s.score)), cardX + cardW - 18, ry + 19.5);
     });
   }
 
+  // Alt genel toplam özet şeridi
+  const sumY = cardY + cardH + 14;
+  glassCard(c, cardX, sumY, cardW, 44, { radius: 12 });
   c.textAlign = "center";
-  c.fillStyle = COLOR.dim;
-  c.font = `600 12px ${FONT}`;
+  c.fillStyle = COLOR.ice;
+  c.font = `700 13px ${FONT}`;
   c.fillText(
-    `${stats.runs} oyun  ·  ${stats.totalFloors} kat  ·  ${stats.totalJumps} zıplama`,
+    `${stats.runs} OYUN  ·  ${stats.totalFloors} KAT  ·  ${stats.totalJumps} ZIPLAMA`,
     W / 2,
-    H * 0.76
+    sumY + 26.5
   );
 
-  button(c, regions, { x: W / 2 - 95, y: H * 0.81, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+  button(c, regions, { x: W / 2 - 100, y: H - 58, w: 200, h: 42, label: "GERİ", action: "menu", accent: true });
   return regions;
 }
 
@@ -813,14 +1313,26 @@ const SHOP_TABS = [
 
 /** Tek bir mağaza kartının önizleme kutusu (karakter + eşya veya iz). */
 function drawItemPreview(c, x, y, w, h, item, character, rarity) {
-  c.fillStyle = "rgba(4,12,22,.72)";
-  roundRect(c, x, y, w, h, 9);
+  c.save();
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, "rgba(12,28,46,0.92)");
+  g.addColorStop(1, "rgba(4,12,22,0.94)");
+  c.fillStyle = g;
+  roundRect(c, x, y, w, h, 10);
   c.fill();
+
+  // Arka yumuşak nadirlik parlaması
+  const rg = c.createRadialGradient(x + w / 2, y + h / 2, 2, x + w / 2, y + h / 2, w * 0.56);
+  rg.addColorStop(0, rarity.bg);
+  rg.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = rg;
+  c.fill();
+
   c.strokeStyle = rarity.color;
-  c.globalAlpha = 0.45;
+  c.globalAlpha = 0.52;
   c.lineWidth = 1.2;
   c.stroke();
-  c.globalAlpha = 1;
+  c.restore();
 
   if (item.slot === SLOTS.TRAIL) {
     drawTrailPreview(c, x + w / 2, y + h / 2, item.id, performance.now(), 1.05);
@@ -843,10 +1355,15 @@ function drawRarityTag(c, rightX, topY, rarity) {
   c.font = `700 10px ${FONT}`;
   const tw = c.measureText(rarity.label).width;
   const pw = tw + 12;
-  const ph = 17;
+  const ph = 18;
   c.fillStyle = rarity.bg;
-  roundRect(c, rightX - pw, topY, pw, ph, 5);
+  roundRect(c, rightX - pw, topY, pw, ph, 6);
   c.fill();
+  c.strokeStyle = rarity.color;
+  c.globalAlpha = 0.45;
+  c.lineWidth = 1;
+  c.stroke();
+  c.globalAlpha = 1;
   c.fillStyle = rarity.color;
   c.textAlign = "center";
   c.textBaseline = "middle";
@@ -874,24 +1391,28 @@ export function drawShop(
   veil(c, 0.92);
 
   // Üst başlık + bakiye rozeti
-  c.textAlign = "left";
-  c.fillStyle = COLOR.ice;
-  c.font = `22px ${DISPLAY}`;
-  c.fillText("MAĞAZA", 22, 40);
-  drawCrystalBadge(c, W - 22, 18, crystals, "right");
+  drawScreenHeader(c, "MAĞAZA", 40, "left", 20);
+  drawCrystalBadge(c, W - 20, 18, crystals, "right");
 
-  // Kategori sekmeleri (AKSESUAR / İZ / KOSTÜM)
-  const tabW = 114;
-  const tabGap = 9;
-  const tabX0 = 20;
-  const tabY = 54;
+  // Segmented kategori sekmeleri (AKSESUAR / İZ / KOSTÜM)
+  const segX = 18;
+  const segY = 54;
+  const segW = W - 36;
+  c.fillStyle = "rgba(5,14,24,0.78)";
+  roundRect(c, segX, segY, segW, 34, 11);
+  c.fill();
+  c.strokeStyle = "rgba(168,229,240,0.18)";
+  c.lineWidth = 1;
+  c.stroke();
+
+  const tabW = Math.floor((segW - 14) / 3);
   SHOP_TABS.forEach((t, i) => {
     const active = t.id === tab;
     button(c, targetRegions, {
-      x: tabX0 + i * (tabW + tabGap),
-      y: tabY,
+      x: segX + 3 + i * (tabW + 4),
+      y: segY + 2,
       w: tabW,
-      h: 30,
+      h: 29,
       label: t.label,
       action: "shop-tab:" + t.id,
       accent: active,
@@ -900,35 +1421,33 @@ export function drawShop(
   });
 
   // Mağazada günlük +60 kristal ödüllü reklam çubuğu (günde en fazla 3)
-  const barY = 92;
-  const barH = 34;
+  const barY = 94;
+  const barH = 38;
   const usedShop = adInfo?.shopCrystalsToday ?? 0;
   const maxShop = adInfo?.shopCrystalLimit ?? 3;
   const usedDaily = adInfo?.totalToday ?? 0;
   const maxDaily = adInfo?.dailyLimit ?? 5;
   const canShopAd = usedShop < maxShop && usedDaily < maxDaily;
 
-  c.fillStyle = "rgba(95,200,222,.10)";
-  roundRect(c, 20, barY, W - 40, barH, 10);
-  c.fill();
-  c.strokeStyle = "rgba(95,200,222,.32)";
-  c.lineWidth = 1.2;
-  c.stroke();
+  glassCard(c, 18, barY, W - 36, barH, {
+    radius: 11,
+    border: canShopAd ? "rgba(115,220,245,0.42)" : "rgba(168,229,240,0.14)",
+  });
 
-  drawCrystalIcon(c, 36, barY + barH / 2, 6.5);
+  drawCrystalIcon(c, 35, barY + barH / 2, 7);
   c.textAlign = "left";
   c.fillStyle = COLOR.goldHot;
-  c.font = `700 13px ${FONT}`;
-  c.fillText(`+${AD_REWARDS.shopCrystals} KRİSTAL`, 49, barY + 15);
+  c.font = `700 13.5px ${FONT}`;
+  c.fillText(`+${AD_REWARDS.shopCrystals} KRİSTAL`, 49, barY + 16);
   c.fillStyle = COLOR.dim;
   c.font = `600 11px ${FONT}`;
-  c.fillText(`Kristal: ${usedShop}/${maxShop}  ·  Günlük reklam: ${usedDaily}/${maxDaily}`, 49, barY + 28);
+  c.fillText(`Kristal: ${usedShop}/${maxShop}  ·  Günlük reklam: ${usedDaily}/${maxDaily}`, 49, barY + 30);
 
   button(c, targetRegions, {
-    x: W - 128,
-    y: barY + 4,
+    x: W - 126,
+    y: barY + 5,
     w: 102,
-    h: 26,
+    h: 28,
     label: canShopAd ? "REKLAM İZLE" : "LİMİT DOLDU",
     action: "shop-free-crystals",
     accent: canShopAd,
@@ -943,28 +1462,26 @@ export function drawShop(
     return true;
   });
 
-  const cardX = 20;
-  const cardW = W - 40;
+  const cardX = 18;
+  const cardW = W - 36;
   const cardH = tab === SLOTS.ACCESSORY ? 105 : tab === SLOTS.TRAIL ? 122 : 162;
   const cardGap = tab === SLOTS.ACCESSORY ? 6 : tab === SLOTS.TRAIL ? 8 : 12;
-  let y = 134;
+  let y = 138;
 
   for (const item of items) {
     const isOwned = owned.includes(item.id);
     const isEquipped = equipped[item.slot] === item.id;
     const rarity = RARITY_META[item.rarity] || RARITY_META.common;
 
-    // Kart arka planı
-    c.fillStyle = isEquipped ? "rgba(255,179,71,.11)" : "rgba(255,255,255,.045)";
-    roundRect(c, cardX, y, cardW, cardH, 12);
-    c.fill();
-    c.strokeStyle = isEquipped ? "rgba(255,179,71,.60)" : "rgba(168,229,240,.16)";
-    c.lineWidth = isEquipped ? 1.8 : 1;
-    c.stroke();
+    glassCard(c, cardX, y, cardW, cardH, {
+      radius: 13,
+      highlight: isEquipped,
+      border: isEquipped ? "rgba(255,196,95,0.68)" : "rgba(168,229,240,0.18)",
+    });
 
     // Sol önizleme kutusu
     const prevW = 74;
-    const prevH = Math.min(cardH - 20, 96);
+    const prevH = Math.min(cardH - 18, 96);
     drawItemPreview(c, cardX + 10, y + (cardH - prevH) / 2, prevW, prevH, item, character, rarity);
 
     // Sağ bilgi alanı
@@ -972,7 +1489,7 @@ export function drawShop(
     const rw = cardW - 104;
 
     c.textAlign = "left";
-    c.fillStyle = isEquipped ? COLOR.goldHot : COLOR.text;
+    c.fillStyle = isEquipped ? COLOR.goldHot : "#f2fbff";
     c.font = `700 17px ${FONT}`;
     const title = item.starterOnly && !isOwned ? STARTER_PACK.name : item.name;
     c.fillText(title, rx, y + 24);
@@ -980,7 +1497,7 @@ export function drawShop(
     drawRarityTag(c, cardX + cardW - 10, y + 10, rarity);
 
     // Açıklama
-    c.fillStyle = COLOR.dim;
+    c.fillStyle = "rgba(170,196,214,0.82)";
     c.font = `600 12px ${FONT}`;
     const descText = item.starterOnly && !isOwned ? STARTER_PACK.desc : item.desc;
     wrapText(c, descText, rx, y + 41, rw, 14, item.slot === SLOTS.COSTUME ? 2 : 1);
@@ -991,9 +1508,9 @@ export function drawShop(
 
     if (isOwned) {
       c.textAlign = "left";
-      c.fillStyle = isEquipped ? COLOR.gold : COLOR.ice;
+      c.fillStyle = isEquipped ? COLOR.goldHot : COLOR.ice;
       c.font = `700 12px ${FONT}`;
-      c.fillText(isEquipped ? "TAKILI" : "SAHİPSİN", rx, btnY - 7);
+      c.fillText(isEquipped ? "✓ TAKILI" : "SAHİPSİN", rx, btnY - 7);
 
       if (isEquipped) {
         button(c, targetRegions, {
@@ -1027,11 +1544,11 @@ export function drawShop(
       button(c, targetRegions, {
         x: rx,
         y: btnY,
-        w: 168,
+        w: 172,
         h: btnH,
         label: "SATIN AL · " + STARTER_PACK.priceLabel,
         action: "shop-rm:" + STARTER_PACK.productId,
-        accent: true,
+        primary: true,
         small: true,
       });
     } else {
@@ -1051,8 +1568,8 @@ export function drawShop(
         c.font = `600 12px ${FONT}`;
         c.fillText(`(${missing} kristal eksik)`, rx + 52, btnY - 8);
       } else {
-        c.fillStyle = COLOR.goldHot;
-        c.font = `600 12px ${FONT}`;
+        c.fillStyle = "#8ef7bf";
+        c.font = `700 12px ${FONT}`;
         c.fillText("Alınabilir", rx + 52, btnY - 8);
       }
 
@@ -1103,14 +1620,14 @@ export function drawShop(
     c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
     c.font = `700 13px ${FONT}`;
-    c.fillText(notice, W / 2, H - 72);
+    c.fillText(notice, W / 2, H - 70);
   }
 
   // Alt geri düğmesi
   button(c, targetRegions, {
-    x: W / 2 - 95,
+    x: W / 2 - 100,
     y: H - 56,
-    w: 190,
+    w: 200,
     h: 42,
     label: "GERİ",
     action: "menu",
@@ -1119,58 +1636,53 @@ export function drawShop(
 
   // Harcama öncesi onay penceresi
   if (confirmBuy) {
-    veil(c, 0.74);
-    const bx = 34;
-    const bw = W - 68;
-    const bh = 276;
-    const by = H * 0.27;
+    veil(c, 0.78);
+    const bx = 30;
+    const bw = W - 60;
+    const bh = 284;
+    const by = H * 0.26;
     const rarity = RARITY_META[confirmBuy.rarity] || RARITY_META.common;
 
-    c.fillStyle = "#0b1a2a";
-    roundRect(c, bx, by, bw, bh, 14);
-    c.fill();
-    c.strokeStyle = "rgba(255,179,71,.55)";
-    c.lineWidth = 2;
-    c.stroke();
+    glassCard(c, bx, by, bw, bh, { radius: 16, highlight: true });
 
     c.textAlign = "center";
-    c.fillStyle = COLOR.gold;
+    c.fillStyle = COLOR.goldHot;
     c.font = `16px ${DISPLAY}`;
-    c.fillText("SATIN ALMAYI ONAYLA", W / 2, by + 34);
+    c.fillText("SATIN ALMAYI ONAYLA", W / 2, by + 36);
 
-    drawItemPreview(c, W / 2 - 40, by + 50, 80, 84, confirmBuy, character, rarity);
+    drawItemPreview(c, W / 2 - 42, by + 52, 84, 86, confirmBuy, character, rarity);
 
-    c.fillStyle = COLOR.text;
-    c.font = `700 18px ${FONT}`;
-    c.fillText(confirmBuy.name, W / 2, by + 158);
+    c.fillStyle = "#f2fbff";
+    c.font = `700 19px ${FONT}`;
+    c.fillText(confirmBuy.name, W / 2, by + 162);
 
     c.fillStyle = COLOR.ice;
-    c.font = `600 14px ${FONT}`;
-    c.fillText(`${confirmBuy.crystals} Buz Kristali harcanacak.`, W / 2, by + 182);
+    c.font = `700 14px ${FONT}`;
+    c.fillText(`${confirmBuy.crystals} Buz Kristali harcanacak.`, W / 2, by + 186);
 
     const remain = Math.max(0, crystals - confirmBuy.crystals);
     c.fillStyle = COLOR.dim;
     c.font = `600 13px ${FONT}`;
-    c.fillText(`Kalan bakiye: ${remain} kristal`, W / 2, by + 202);
+    c.fillText(`Kalan bakiye: ${remain} kristal`, W / 2, by + 206);
 
     const halfBtn = (bw - 44) / 2;
     button(c, regions, {
       x: bx + 16,
-      y: by + 218,
+      y: by + 224,
       w: halfBtn,
-      h: 42,
+      h: 44,
       label: "VAZGEÇ",
       action: "shop-buy-cancel",
       small: true,
     });
     button(c, regions, {
       x: bx + 28 + halfBtn,
-      y: by + 218,
+      y: by + 224,
       w: halfBtn,
-      h: 42,
+      h: 44,
       label: "ONAYLA",
       action: "shop-buy-confirm",
-      accent: true,
+      primary: true,
       small: true,
     });
   }
@@ -1188,42 +1700,41 @@ export function drawAgeGate(c, { inputYear = "", error = "" }) {
   const regions = [];
   veil(c, 0.94);
 
-  c.textAlign = "center";
-  c.fillStyle = COLOR.ice;
-  c.font = `24px ${DISPLAY}`;
-  c.fillText("HOŞ GELDİN", W / 2, 108);
+  drawScreenHeader(c, "HOŞ GELDİN", 94);
 
+  c.textAlign = "center";
   c.fillStyle = COLOR.text;
   c.font = `600 16px ${FONT}`;
-  c.fillText("Doğum yılını seç veya yaz", W / 2, 142);
+  c.fillText("Doğum yılını seç veya yaz", W / 2, 126);
 
   // 4 haneli yıl kutusu
-  const boxW = 228;
-  const boxH = 54;
+  const boxW = 246;
+  const boxH = 56;
   const boxX = W / 2 - boxW / 2;
-  const boxY = 166;
-  c.fillStyle = "rgba(11,26,42,.92)";
-  roundRect(c, boxX, boxY, boxW, boxH, 12);
-  c.fill();
-  c.strokeStyle = error ? COLOR.danger : "rgba(168,229,240,.45)";
-  c.lineWidth = 1.6;
-  c.stroke();
+  const boxY = 148;
+  glassCard(c, boxX, boxY, boxW, boxH, {
+    radius: 14,
+    border: error ? COLOR.danger : "rgba(168,229,240,0.45)",
+  });
 
-  // Rakamları aralıklı göster (boş haneler alt çizgi)
+  // Rakamları ayrı yuvalarda göster
   const chars = inputYear.padEnd(4, "_").slice(0, 4).split("");
   c.font = `700 30px ${FONT}`;
   c.textBaseline = "middle";
   chars.forEach((ch, i) => {
-    const cx = boxX + 38 + i * 50;
-    c.fillStyle = ch === "_" ? "rgba(111,139,160,.45)" : COLOR.goldHot;
-    c.fillText(ch, cx, boxY + boxH / 2 + 1);
+    const sx = boxX + 18 + i * 54;
+    c.fillStyle = "rgba(4,12,22,0.58)";
+    roundRect(c, sx, boxY + 8, 46, 40, 9);
+    c.fill();
+    c.fillStyle = ch === "_" ? "rgba(111,139,160,0.42)" : COLOR.goldHot;
+    c.fillText(ch, sx + 23, boxY + 29);
   });
   c.textBaseline = "alphabetic";
 
   if (error) {
     c.fillStyle = COLOR.danger;
-    c.font = `600 13px ${FONT}`;
-    c.fillText(error, W / 2, 238);
+    c.font = `700 13px ${FONT}`;
+    c.fillText(error, W / 2, 224);
   }
 
   // 3x4 dokunmatik rakam takımı
@@ -1233,12 +1744,12 @@ export function drawAgeGate(c, { inputYear = "", error = "" }) {
     ["7", "8", "9"],
     ["SİL", "0", "←"],
   ];
-  const kw = 72;
-  const kh = 44;
+  const kw = 76;
+  const kh = 46;
   const kgap = 10;
   const gridW = kw * 3 + kgap * 2;
   const gx0 = W / 2 - gridW / 2;
-  const gy0 = 252;
+  const gy0 = 240;
 
   keys.forEach((row, r) => {
     row.forEach((label, col) => {
@@ -1264,19 +1775,20 @@ export function drawAgeGate(c, { inputYear = "", error = "" }) {
   const ready = inputYear.length === 4;
   button(c, regions, {
     x: gx0,
-    y: 480,
+    y: 476,
     w: gridW,
-    h: 44,
+    h: 48,
     label: "DEVAM",
     action: "age-confirm",
-    accent: ready,
+    primary: ready,
+    accent: !ready,
   });
 
   button(c, regions, {
     x: gx0,
     y: 534,
     w: gridW,
-    h: 34,
+    h: 36,
     label: "BELİRTMEK İSTEMİYORUM",
     action: "age-skip",
     small: true,

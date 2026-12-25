@@ -67,6 +67,12 @@ export class Popups {
     this.items.length = 0;
   }
   add(text, color, big = false) {
+    // Aynı anda birden fazla bildirim çıkarsa üst üste binmesin diye eskileri yukarı kaydır
+    for (const u of this.items) {
+      if (u.big === big && Math.abs(u.y) < (big ? 36 : 24)) {
+        u.y -= big ? 32 : 22;
+      }
+    }
     this.items.push({ text, color, big, life: 1, y: 0 });
     if (this.items.length > 12) this.items.shift();
   }

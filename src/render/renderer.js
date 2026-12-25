@@ -941,17 +941,23 @@ export class Renderer {
       c.save();
       c.globalAlpha = Math.max(0, Math.min(1, u.life * 1.6));
       if (u.big) {
-        const s = 1 + (1 - u.life) * 0.25;
+        const s = 1 + (1 - u.life) * 0.22;
         c.translate(W / 2, H * 0.34 + u.y);
         c.scale(s, s);
-        c.fillStyle = "rgba(0,0,0,.55)";
         c.font = "28px 'Bungee', Impact, sans-serif";
-        c.fillText(u.text, 2, 3);
+        c.lineJoin = "round";
+        c.lineWidth = 5;
+        c.strokeStyle = "rgba(4,12,22,0.82)";
+        c.strokeText(u.text, 0, 0);
         c.fillStyle = u.color;
         c.fillText(u.text, 0, 0);
       } else {
+        c.font = "700 20px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+        c.lineJoin = "round";
+        c.lineWidth = 4;
+        c.strokeStyle = "rgba(4,12,22,0.85)";
+        c.strokeText(u.text, W / 2, H * 0.44 + u.y);
         c.fillStyle = u.color;
-        c.font = "700 22px 'Barlow Condensed', 'Arial Narrow', sans-serif";
         c.fillText(u.text, W / 2, H * 0.44 + u.y);
       }
       c.restore();

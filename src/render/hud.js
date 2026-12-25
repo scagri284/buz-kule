@@ -3,6 +3,24 @@ import { roundRect } from "./renderer.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 
+/** Buzlu yarı saydam HUD kartı. */
+function hudCard(c, x, y, w, h, stroke = "rgba(168,229,240,0.20)") {
+  c.save();
+  const g = c.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, "rgba(14,32,50,0.72)");
+  g.addColorStop(1, "rgba(6,16,28,0.68)");
+  c.fillStyle = g;
+  roundRect(c, x, y, w, h, 10);
+  c.fill();
+  c.strokeStyle = stroke;
+  c.lineWidth = 1;
+  c.stroke();
+  // Üst kenarda ince buzlu cam parıltısı
+  c.fillStyle = "rgba(255,255,255,0.10)";
+  c.fillRect(x + 8, y + 1, w - 16, 1);
+  c.restore();
+}
+
 /**
  * HUD'un işi sadece bilgi göstermek değil, mekaniği öğretmek.
  * Hız çubuğu burada kritik: oyuncu "hızlandıkça yükseğe zıplıyorum"
@@ -10,119 +28,178 @@ const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
  */
 export function drawHUD(ctx, world, best, hint = null) {
   const c = ctx;
+  const p = world.player;
+  const pw = p.power;
+  const maxSpeedGlow = pw > 0.92;
+  const dashOn = p.dashReady && (p.onGround || (p.jumpedThisAir && p.vy <= DASH_MAX_VY));
+
+  // --- SOL ÜST KART: KAT + HIZ ÇUBUĞU + ATILIM DURUMU ---
+  const lx = WALL + 6;
+  const ly = 10;
+  const lw = 116;
+  const lh = maxSpeedGlow ? 94 : 86;
+  hudCard(
+    c,
+    lx,
+    ly,
+    lw,
+    lh,
+    maxSpeedGlow ? "rgba(255,196,95,0.48)" : "rgba(168,229,240,0.20)"
+  );
 
   c.textAlign = "left";
-  c.fillStyle = COLOR.dim;
-  c.font = `600 12px ${FONT}`;
-  c.fillText("KAT", WALL + 10, 28);
-  c.fillStyle = COLOR.text;
-  c.font = `700 40px ${FONT}`;
-  c.fillText(String(world.maxFloor), WALL + 9, 62);
+  c.fillStyle = "rgba(168,229,240,0.68)";
+  c.font = `700 10px ${FONT}`;
+  c.fillText("KAT", lx + 10, ly + 15);
+  c.fillStyle = "#f2fbff";
+  c.font = `700 34px ${FONT}`;
+  c.fillText(String(world.maxFloor), lx + 9, ly + 46);
 
-  c.textAlign = "right";
-  c.fillStyle = COLOR.dim;
-  c.font = `600 12px ${FONT}`;
-  c.fillText("SKOR", W - WALL - 10, 28);
-  c.fillStyle = COLOR.ice;
-  c.font = `700 28px ${FONT}`;
-  c.fillText(String(Math.floor(world.score)), W - WALL - 10, 56);
-  c.fillStyle = "rgba(111,139,160,.85)";
-  c.font = `600 12px ${FONT}`;
-  c.fillText("REKOR " + best, W - WALL - 10, 74);
-
-  // Bloklardan toplanan altın/coin kristal sayacı (sağ sütunda, çakışmasız)
-  if ((world.pickupCrystals || 0) > 0) {
-    c.fillStyle = COLOR.goldHot;
-    c.font = `700 13px ${FONT}`;
-    c.fillText("+" + world.pickupCrystals + " ALTIN", W - WALL - 10, 92);
-  }
-
-  // --- hız çubuğu: mekaniğin görünür hali ---
-  const pw = world.player.power;
-  const bx = WALL + 10;
-  const by = 76;
-  const bw = 96;
+  // Hız çubuğu
+  const bx = lx + 10;
+  const by = ly + 54;
+  const bw = lw - 20;
   const bh = 6;
 
-  // Öğretici bu çubuğu işaret ediyorsa nabız gibi bir halka çiz
   if (hint === "speedbar") {
     const pulse = (Math.sin(performance.now() / 260) + 1) / 2;
     c.save();
-    c.strokeStyle = `rgba(255,179,71,${0.35 + pulse * 0.5})`;
+    c.strokeStyle = `rgba(255,179,71,${0.4 + pulse * 0.55})`;
     c.lineWidth = 2;
-    roundRect(c, bx - 6, by - 6, bw + 12, bh + 12, 8);
+    roundRect(c, bx - 5, by - 5, bw + 10, bh + 10, 7);
     c.stroke();
     c.restore();
   }
 
-  c.fillStyle = "rgba(255,255,255,.14)";
+  c.fillStyle = "rgba(255,255,255,0.12)";
   roundRect(c, bx, by, bw, bh, 3);
   c.fill();
   const g = c.createLinearGradient(bx, 0, bx + bw, 0);
-  g.addColorStop(0, COLOR.ice);
+  g.addColorStop(0, "#7ef2ff");
+  g.addColorStop(0.65, COLOR.ice);
   g.addColorStop(1, COLOR.gold);
   c.fillStyle = g;
-  roundRect(c, bx, by, Math.max(bw * pw, pw > 0 ? 3 : 0), bh, 3);
-  c.fill();
-  if (pw > 0.92) {
+  const fillW = Math.max(bw * pw, pw > 0 ? 4 : 0);
+  if (fillW > 0) {
+    roundRect(c, bx, by, fillW, bh, 3);
+    c.fill();
+  }
+  if (maxSpeedGlow) {
     c.fillStyle = COLOR.goldHot;
-    c.font = `700 10px ${FONT}`;
-    c.textAlign = "left";
-    c.fillText("MAKSİMUM", bx, by + 18);
+    c.font = `700 9.5px ${FONT}`;
+    c.fillText("★ MAKSİMUM HIZ", bx, by + 16);
   }
 
-  // Havada yatay Buz Atılımı (Ice Dash) hazır göstergesi — hız çubuğunun hemen altında
-  const p = world.player;
-  const dashOn = p.dashReady && (p.onGround || (p.jumpedThisAir && p.vy <= DASH_MAX_VY));
-  const dy = by + (pw > 0.92 ? 26 : 16);
+  // Buz Atılımı durum göstergesi
+  const dy = by + (maxSpeedGlow ? 27 : 18);
+  c.save();
+  if (dashOn) {
+    c.fillStyle = "rgba(126,242,255,0.22)";
+    c.beginPath();
+    c.arc(bx + 4, dy, 6, 0, Math.PI * 2);
+    c.fill();
+  }
   c.fillStyle = dashOn ? "#7ef2ff" : "rgba(111,139,160,0.35)";
   c.beginPath();
-  c.arc(bx + 4, dy, 3.5, 0, Math.PI * 2);
+  c.arc(bx + 4, dy, 3.2, 0, Math.PI * 2);
   c.fill();
-  c.textAlign = "left";
   c.font = `700 10px ${FONT}`;
   c.fillText(dashOn ? "ATILIM HAZIR" : "ATILIM", bx + 12, dy + 3.5);
+  c.restore();
 
-  // --- tema adı: üst ortadaki duraklat düğmesinin altında rahat boşlukla kalır ---
-  c.textAlign = "center";
-  c.fillStyle = world.mode === "daily" ? COLOR.goldHot : "rgba(168,229,240,.65)";
+  // --- SAĞ ÜST KART: SKOR + REKOR + TOPLANAN ALTIN ---
+  const hasGold = (world.pickupCrystals || 0) > 0;
+  const rw = 108;
+  const rx = W - WALL - 6 - rw;
+  const ry = 10;
+  const rh = hasGold ? 84 : 66;
+  hudCard(c, rx, ry, rw, rh, hasGold ? "rgba(255,209,102,0.30)" : "rgba(168,229,240,0.20)");
+
+  c.textAlign = "right";
+  c.fillStyle = "rgba(168,229,240,0.68)";
+  c.font = `700 10px ${FONT}`;
+  c.fillText("SKOR", rx + rw - 10, ry + 15);
+  c.fillStyle = COLOR.ice;
+  c.font = `700 26px ${FONT}`;
+  c.fillText(String(Math.floor(world.score)), rx + rw - 10, ry + 41);
+  c.fillStyle = "rgba(155,186,208,0.82)";
   c.font = `600 11px ${FONT}`;
-  const regionLabel =
-    world.mode === "daily"
-      ? `GÜNÜN KULESİ · ${world.themeName.toUpperCase()}`
-      : world.themeName.toUpperCase();
-  c.fillText(regionLabel, W / 2, 70);
+  c.fillText("REKOR " + best, rx + rw - 10, ry + 57);
 
-  // --- aktif combo: bölge adının altında, düğmeyle çakışmadan gösterilir ---
-  if (world.combo.active) {
-    const col = world.combo.color;
-    c.textAlign = "center";
-    c.fillStyle = col;
-    c.font = `700 28px ${FONT}`;
-    c.fillText(world.combo.floors + " KAT", W / 2, 104);
-
-    const cw = 116;
-    const cx = W / 2 - cw / 2;
-    c.fillStyle = "rgba(255,255,255,.12)";
-    roundRect(c, cx, 111, cw, 4, 2);
+  if (hasGold) {
+    const chipW = rw - 16;
+    const chipX = rx + 8;
+    const chipY = ry + 63;
+    c.fillStyle = "rgba(255,196,80,0.14)";
+    roundRect(c, chipX, chipY, chipW, 15, 7);
     c.fill();
-    c.fillStyle = col;
-    roundRect(c, cx, 111, cw * (world.combo.timer / COMBO_WINDOW), 4, 2);
-    c.fill();
-  }
-
-  // Devam edince 2 saniyelik ekran duraklatma veya Sıcak Fener fırtına itme bilgisi
-  if ((world.continueFreezeFrames || 0) > 0) {
-    const sec = Math.ceil(world.continueFreezeFrames / 60);
     c.textAlign = "center";
     c.fillStyle = COLOR.goldHot;
-    c.font = `700 13px ${FONT}`;
-    c.fillText(`GÜVENLİ BAŞLANGIÇ · ${sec} SN`, W / 2, 128);
-  } else if ((world.stormPushTimer || 0) > 0) {
-    const sec = Math.ceil(world.stormPushTimer / 60);
+    c.font = `700 11px ${FONT}`;
+    c.fillText("+" + world.pickupCrystals + " ALTIN", chipX + chipW / 2, chipY + 11.5);
+  }
+
+  // --- ÜST ORTA: BÖLGE ROZETİ (DURAKLAT DÜĞMESİNİN ALTINDA) ---
+  const regionLabel =
+    world.mode === "daily"
+      ? `GÜNÜN · ${world.themeName.toUpperCase()}`
+      : world.themeName.toUpperCase();
+  c.font = `700 10.5px ${FONT}`;
+  const rtw = c.measureText(regionLabel).width;
+  const rpw = Math.max(54, rtw + 18);
+  const rpx = W / 2 - rpw / 2;
+  const rpy = 54;
+  c.fillStyle = world.mode === "daily" ? "rgba(255,179,71,0.16)" : "rgba(10,24,40,0.68)";
+  roundRect(c, rpx, rpy, rpw, 18, 9);
+  c.fill();
+  c.strokeStyle = world.mode === "daily" ? "rgba(255,209,102,0.45)" : "rgba(168,229,240,0.22)";
+  c.lineWidth = 1;
+  c.stroke();
+  c.textAlign = "center";
+  c.fillStyle = world.mode === "daily" ? COLOR.goldHot : COLOR.ice;
+  c.fillText(regionLabel, W / 2, rpy + 12.5);
+
+  // --- AKTİF COMBO ROZETİ ---
+  let statusY = 82;
+  if (world.combo.active) {
+    const col = world.combo.color;
+    const cw = 122;
+    const cx = W / 2 - cw / 2;
+    const cy = 78;
+    hudCard(c, cx, cy, cw, 40, col);
+
     c.textAlign = "center";
-    c.fillStyle = "#ffb347";
-    c.font = `700 12px ${FONT}`;
-    c.fillText(`FENER SICAKLIĞI · ${sec} SN`, W / 2, 128);
+    c.fillStyle = col;
+    c.font = `700 22px ${FONT}`;
+    c.fillText(world.combo.floors + " KAT", W / 2, cy + 23);
+
+    const barX = cx + 10;
+    const barW = cw - 20;
+    c.fillStyle = "rgba(255,255,255,0.12)";
+    roundRect(c, barX, cy + 29, barW, 4.5, 2.5);
+    c.fill();
+    c.fillStyle = col;
+    roundRect(c, barX, cy + 29, Math.max(4, barW * (world.combo.timer / COMBO_WINDOW)), 4.5, 2.5);
+    c.fill();
+    statusY = 124;
+  }
+
+  // --- SÜRELİ DURUM ROZETİ (GÜVENLİ BAŞLANGIÇ / FENER SICAKLIĞI) ---
+  if ((world.continueFreezeFrames || 0) > 0 || (world.stormPushTimer || 0) > 0) {
+    const isFreeze = (world.continueFreezeFrames || 0) > 0;
+    const sec = Math.ceil((isFreeze ? world.continueFreezeFrames : world.stormPushTimer) / 60);
+    const text = isFreeze ? `GÜVENLİ BAŞLANGIÇ · ${sec} SN` : `🔥 FENER SICAKLIĞI · ${sec} SN`;
+    c.font = `700 11.5px ${FONT}`;
+    const sw = Math.max(132, c.measureText(text).width + 22);
+    const sx = W / 2 - sw / 2;
+    c.fillStyle = isFreeze ? "rgba(255,217,138,0.18)" : "rgba(255,159,28,0.20)";
+    roundRect(c, sx, statusY, sw, 22, 11);
+    c.fill();
+    c.strokeStyle = isFreeze ? "rgba(255,217,138,0.52)" : "rgba(255,179,71,0.58)";
+    c.lineWidth = 1;
+    c.stroke();
+    c.textAlign = "center";
+    c.fillStyle = "#ffe5a8";
+    c.fillText(text, W / 2, statusY + 14.5);
   }
 }

@@ -934,6 +934,8 @@ function render(alpha) {
       dailyBanner,
       dailyTower: store.dailyTowerStatus(),
       openQuests,
+      character: getCharacter(store.character()),
+      cosmetics: store.equippedCosmetics(),
     });
   } else if (world.state === STATE.PAUSED) {
     regions = drawPause(c, { world });
@@ -970,9 +972,14 @@ function render(alpha) {
   renderer.end();
   const inPlay = screen === "game" && world.state === STATE.PLAY;
   pad.style.visibility = inPlay ? "visible" : "hidden";
-  // Mobilde havadayken ZIPLA düğmesi Buz Atılımı hazır olduğunu buz mavisiyle gösterir
+  // Mobilde havadayken ZIPLA düğmesi yalnızca yatay atılım gerçekten aktifken buz mavisi parlar
   if (jumpBtn) {
-    const dashGlow = inPlay && !world.player.onGround && world.player.dashReady;
+    const dashGlow =
+      inPlay &&
+      !world.player.onGround &&
+      world.player.dashReady &&
+      world.player.jumpedThisAir &&
+      world.player.vy <= 2.2;
     jumpBtn.classList.toggle("dash", dashGlow);
     jumpBtn.textContent = dashGlow ? "ATIL" : "ZIPLA";
   }
