@@ -13,29 +13,34 @@ const WALL: float = 16.0
 # Çekirdek kural: zıplama gücü = JUMP_BASE + abs(vx) * JUMP_SPEED
 const GRAV: float = 0.62
 const ACCEL: float = 0.62
+const AIR_ACCEL_MULT: float = 0.68
+const BRAKE_MULT: float = 1.45
 const MAX_SPEED: float = 12.2
 const FRIC_GND: float = 0.905
 const FRIC_AIR: float = 0.982
-const JUMP_BASE: float = 10.4
-const JUMP_SPEED: float = 0.8
+const JUMP_BASE: float = 10.8
+const JUMP_SPEED: float = 1.05
 const JUMP_BUFFER_FRAMES: int = 6
+const COYOTE_FRAMES: int = 6
 const WALL_KEEP: float = 0.92
 const MAX_FALL: float = 20.0
 
 # --- ilerleme ---
-const SCROLL_START_FLOOR: int = 8
-const SCROLL_BASE: float = 0.55
-const SCROLL_PER_STAGE: float = 0.4
+const SCROLL_START_FLOOR: int = 10
+const SCROLL_BASE: float = 0.45
+const SCROLL_PER_STAGE: float = 0.35
+const SCROLL_MAX: float = 2.6
 const STAGE_SIZE: int = 50
 const COMBO_WINDOW: int = 105
 
 # --- kat üretimi ---
 const FLOOR_H: float = 13.0
-const FLOOR_MAX_W: float = 190.0
-const FLOOR_MIN_W: float = 74.0
-const TIGHTEN_OVER: float = 420.0
-const TIGHTEN_MAX_W: float = 95.0
-const TIGHTEN_MIN_W: float = 26.0
+const FLOOR_MAX_W: float = 205.0
+const FLOOR_MIN_W: float = 92.0
+const FLOOR_MAX_DX: float = 210.0
+const TIGHTEN_OVER: float = 480.0
+const TIGHTEN_MAX_W: float = 105.0
+const TIGHTEN_MIN_W: float = 36.0
 
 # --- 5 karakter fizik çarpanları ---
 const CHARACTERS: Array[Dictionary] = [

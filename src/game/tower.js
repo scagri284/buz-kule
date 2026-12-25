@@ -1,6 +1,6 @@
 import {
   W, WALL, GROUND_Y, GAP, H,
-  FLOOR_MAX_W, FLOOR_MIN_W, TIGHTEN_OVER, TIGHTEN_MAX_W, TIGHTEN_MIN_W,
+  FLOOR_MAX_W, FLOOR_MIN_W, FLOOR_MAX_DX, TIGHTEN_OVER, TIGHTEN_MAX_W, TIGHTEN_MIN_W,
 } from "./config.js";
 import { PICKUP_CHANCE } from "./economy.js";
 
@@ -41,12 +41,27 @@ function makePickup(n, x, w, y) {
   return { type, x: px, y: y - r - 7, r, collected: false, phase: Math.random() * Math.PI * 2 };
 }
 
-function makeFloor(n) {
+function makeFloor(n, prevFloor = null) {
   const tight = Math.min(n / TIGHTEN_OVER, 1);
-  const maxW = FLOOR_MAX_W - tight * TIGHTEN_MAX_W;
-  const minW = FLOOR_MIN_W - tight * TIGHTEN_MIN_W;
+  // İlk 15 katta ısınma için biraz daha rahat platform genişliği
+  const warmupBonus = n <= 15 ? (1 - (n - 1) / 15) * 24 : 0;
+  const maxW = Math.min(W - WALL * 2 - 20, FLOOR_MAX_W - tight * TIGHTEN_MAX_W + warmupBonus);
+  const minW = Math.min(maxW, FLOOR_MIN_W - tight * TIGHTEN_MIN_W + warmupBonus);
   const w = minW + Math.random() * (maxW - minW);
-  const x = WALL + Math.random() * (W - WALL * 2 - w);
+
+  // Ardışık katların ulaşılabilir yatay mesafede kalmasını sağla
+  let minX = WALL;
+  let maxX = W - WALL - w;
+  if (prevFloor && !prevFloor.ground) {
+    const prevCenter = prevFloor.x + prevFloor.w / 2;
+    minX = Math.max(WALL, prevCenter - FLOOR_MAX_DX - w / 2);
+    maxX = Math.min(W - WALL - w, prevCenter + FLOOR_MAX_DX - w / 2);
+    if (minX > maxX) {
+      minX = WALL;
+      maxX = W - WALL - w;
+    }
+  }
+  const x = minX + Math.random() * Math.max(0, maxX - minX);
   const y = floorY(n);
   return { n, x, w, y, ground: false, pickup: makePickup(n, x, w, y) };
 }
@@ -58,7 +73,9 @@ export class Tower {
 
   reset() {
     this.floors = [{ n: 0, x: 0, w: W, y: GROUND_Y, ground: true }];
-    for (let i = 1; i <= 24; i++) this.floors.push(makeFloor(i));
+    for (let i = 1; i <= 24; i++) {
+      this.floors.push(makeFloor(i, this.floors[this.floors.length - 1]));
+    }
   }
 
   /** Kameranın üstünde tampon kat bırak, altta kalanları at. */
@@ -66,7 +83,7 @@ export class Tower {
     let top = this.floors[this.floors.length - 1];
     let guard = 0;
     while (top.y > camY - 300 && guard < 40) {
-      this.floors.push(makeFloor(top.n + 1));
+      this.floors.push(makeFloor(top.n + 1, top));
       top = this.floors[this.floors.length - 1];
       guard++;
     }
@@ -82,8 +99,14 @@ export class Tower {
    */
   collide(px, py, prevBottom, halfW, halfH) {
     const bottom = py + halfH;
+    const edgePad = 3; // kenara ayak ucuyla temas eden inişlerde küçük tolerans
     for (const f of this.floors) {
-      if (prevBottom <= f.y + 2 && bottom >= f.y && px + halfW > f.x && px - halfW < f.x + f.w) {
+      if (
+        prevBottom <= f.y + 3 &&
+        bottom >= f.y &&
+        px + halfW + edgePad > f.x &&
+        px - halfW - edgePad < f.x + f.w
+      ) {
         return f;
       }
     }

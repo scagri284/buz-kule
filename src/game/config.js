@@ -14,29 +14,34 @@ export const WALL = 16;        // kenar duvar kalınlığı
 // Oyunun çekirdek kuralı: zıplama gücü = JUMP_BASE + |vx| * JUMP_SPEED
 export const GRAV = 0.62;
 export const ACCEL = 0.62;
+export const AIR_ACCEL_MULT = 0.68; // havada kontrolsüz savrulmayı önleyen yumuşak ivme
+export const BRAKE_MULT = 1.45;     // yerde ters yöne frene basınca daha net tutuş
 export const MAX_SPEED = 12.2;
 export const FRIC_GND = 0.905; // buz hissi: yerde bile kayıyorsun
-export const FRIC_AIR = 0.982; // havada neredeyse kontrol yok
-export const JUMP_BASE = 10.4;
-export const JUMP_SPEED = 0.8;
+export const FRIC_AIR = 0.982; // havada momentum korunur
+export const JUMP_BASE = 10.8;
+export const JUMP_SPEED = 1.05;
 export const JUMP_BUFFER_FRAMES = 6; // yere değmeden en fazla kaç kare önceki zıplama saklanır
+export const COYOTE_FRAMES = 6;      // platform kenarından ayrıldıktan sonra zıplama toleransı
 export const WALL_KEEP = 0.92; // duvardan sekerken korunan hız oranı
 export const MAX_FALL = 20;
 
 // --- ilerleme ---
-export const SCROLL_START_FLOOR = 8;  // bu kata kadar ekran kaymaz
-export const SCROLL_BASE = 0.55;
-export const SCROLL_PER_STAGE = 0.4;
-export const STAGE_SIZE = 50;         // kaç katta bir hızlanma kademesi
+export const SCROLL_START_FLOOR = 10; // bu kata kadar ekran kaymaz
+export const SCROLL_BASE = 0.45;
+export const SCROLL_PER_STAGE = 0.35; // her 50 katlık dilimde eklenen akıcı hız
+export const SCROLL_MAX = 2.6;        // ekran kayma üst sınırı
+export const STAGE_SIZE = 50;         // hızlanma kademe aralığı
 export const COMBO_WINDOW = 105;      // combo'nun hayatta kalma süresi (kare)
 
 // --- kat üretimi ---
 export const FLOOR_H = 13;
-export const FLOOR_MAX_W = 190;
-export const FLOOR_MIN_W = 74;
-export const TIGHTEN_OVER = 420;      // kaç katta tam darlığa ulaşılır
-export const TIGHTEN_MAX_W = 95;
-export const TIGHTEN_MIN_W = 26;
+export const FLOOR_MAX_W = 205;
+export const FLOOR_MIN_W = 92;
+export const FLOOR_MAX_DX = 210;      // ardışık iki kat arasındaki azami yatay merkez mesafesi
+export const TIGHTEN_OVER = 480;      // kaç katta tam darlığa ulaşılır
+export const TIGHTEN_MAX_W = 105;
+export const TIGHTEN_MIN_W = 36;
 
 // --- combo kademeleri: [eşik, ad, renk] ---
 export const COMBO_TIERS = [

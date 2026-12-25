@@ -1,6 +1,7 @@
 import {
-  W, WALL, GROUND_Y, GRAV, ACCEL, MAX_SPEED, FRIC_GND, FRIC_AIR,
-  JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, WALL_KEEP, MAX_FALL,
+  W, WALL, GROUND_Y, GRAV, ACCEL, AIR_ACCEL_MULT, BRAKE_MULT,
+  MAX_SPEED, FRIC_GND, FRIC_AIR,
+  JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, COYOTE_FRAMES, WALL_KEEP, MAX_FALL,
 } from "./config.js";
 
 /**
@@ -64,6 +65,7 @@ export class Player {
     this.wallBounces = 0;
     this.maxJumpPower = 0;
     this.jumpBuffer = 0; // yere inmeden önce basılan zıplama için kalan kare sayısı
+    this.coyote = 0;     // kenardan ayrıldıktan sonra zıplama toleransı (kare)
   }
 
   /** 0..1 — yerde ulaşılabilir azami hıza oranla. Gösterge ve efekt şiddeti. */
@@ -81,10 +83,16 @@ export class Player {
     this.py = this.y;
 
     // --- yatay ---
-    let ax = 0;
-    if (input.left) ax -= ACCEL * this.mods.accel;
-    if (input.right) ax += ACCEL * this.mods.accel;
-    this.vx += ax;
+    let dir = 0;
+    if (input.left) dir -= 1;
+    if (input.right) dir += 1;
+
+    // Havada daha kontrollü ivme; yerde ters yöne frene basılınca ekstra tutuş
+    let accelMult = this.onGround ? 1 : AIR_ACCEL_MULT;
+    if (this.onGround && dir !== 0 && this.vx !== 0 && Math.sign(dir) !== Math.sign(this.vx)) {
+      accelMult = BRAKE_MULT;
+    }
+    this.vx += dir * ACCEL * this.mods.accel * accelMult;
     this.vx *= this.onGround ? this.gndFriction : this.airFriction;
     this.vx = Math.max(-this.maxSpeed, Math.min(this.maxSpeed, this.vx));
     if (Math.abs(this.vx) < 0.06) this.vx = 0;
@@ -95,12 +103,13 @@ export class Player {
       this.jumpBuffer = JUMP_BUFFER_FRAMES;
     }
 
-    // --- zıplama: hız yüksekliğe dönüşür (tek basış tek zıplama yapar) ---
-    if (this.jumpBuffer > 0 && this.onGround) {
+    // --- zıplama: hız yüksekliğe dönüşür (yerde veya kenar toleransındayken, tek basış = tek zıplama) ---
+    if (this.jumpBuffer > 0 && (this.onGround || this.coyote > 0)) {
       const power = this.power;
       if (power > this.maxJumpPower) this.maxJumpPower = power;
       this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED) * this.mods.jump;
       this.onGround = false;
+      this.coyote = 0;     // zıplama yapılınca kenar hakkı hemen biter (çift zıplama yok)
       this.jumpFrom = this.lastFloor;
       this.squash = 0.72;
       this.jumpCount++;
@@ -139,6 +148,7 @@ export class Player {
     }
 
     // --- kat çarpışması (yalnızca düşerken) ---
+    const wasOnGround = this.onGround;
     this.onGround = false;
     if (this.vy >= 0) {
       const f = tower.collide(this.x, this.y, prevBottom, half, this.h / 2);
@@ -147,12 +157,22 @@ export class Player {
         this.y = f.y - this.h / 2;
         this.vy = 0;
         this.onGround = true;
+        this.coyote = COYOTE_FRAMES;
         this.squash = 1.35;
         if (f.n !== this.lastFloor || f.n === 0) {
           events.landedOn = f;
           events.landPower = Math.min(Math.abs(impactVy) / 12 + 0.2, 1);
         }
         this.lastFloor = f.n;
+      }
+    }
+
+    // Kenardan yürüyerek/kayarak düşüldüyse coyote sayacını bir azalt
+    if (!this.onGround) {
+      if (wasOnGround && this.vy >= 0 && this.coyote === 0) {
+        this.coyote = COYOTE_FRAMES;
+      } else if (this.coyote > 0) {
+        this.coyote--;
       }
     }
 

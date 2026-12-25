@@ -1,6 +1,6 @@
 import {
   H, GROUND_Y, MAX_SPEED,
-  SCROLL_START_FLOOR, SCROLL_BASE, SCROLL_PER_STAGE, STAGE_SIZE,
+  SCROLL_START_FLOOR, SCROLL_BASE, SCROLL_PER_STAGE, SCROLL_MAX, STAGE_SIZE,
   COMBO_TIERS, themeFor,
 } from "./config.js";
 import { Player } from "./player.js";
@@ -252,8 +252,12 @@ export class World {
       this.continueFreezeFrames--;
       this.scrollSpeed = 0;
     } else {
-      const stage = Math.floor(this.maxFloor / STAGE_SIZE);
-      const target = this.maxFloor >= SCROLL_START_FLOOR ? SCROLL_BASE + stage * SCROLL_PER_STAGE : 0;
+      // 10. kattan sonra sert basamak yerine yumuşak ve sürekli artan kayma hızı
+      const floorsPast = Math.max(0, this.maxFloor - SCROLL_START_FLOOR);
+      const target =
+        this.maxFloor >= SCROLL_START_FLOOR
+          ? Math.min(SCROLL_MAX, SCROLL_BASE + (floorsPast / STAGE_SIZE) * SCROLL_PER_STAGE)
+          : 0;
       this.scrollSpeed += (target - this.scrollSpeed) * 0.02;
       this.camY -= this.scrollSpeed;
     }

@@ -7,7 +7,7 @@ import { Combo } from "../src/game/combo.js";
 import { World, STATE } from "../src/game/world.js";
 import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
 import { updateStreak, evaluate } from "../src/game/achievements.js";
-import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES } from "../src/game/config.js";
+import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES, COYOTE_FRAMES, FLOOR_MAX_DX } from "../src/game/config.js";
 import {
   floorCrystals,
   comboCrystals,
@@ -990,4 +990,53 @@ test("satın alımları geri yükleme üretimde bedava ürün açmaz, kalıcı h
   assert.equal(store.hasCosmetic("buz-sovalyesi"), true);
   assert.equal(store.hasCosmetic("altin-kasif"), true);
   assert.equal(store.crystals(), 0, "geri yükleme bedava bonus kristal çoğaltmamalı");
+});
+
+/* ---------- Oynanış hissi: coyote time, fren desteği ve adil kat mesafesi ---------- */
+
+test("kenar toleransı (coyote time): platformdan ayrıldıktan 4 kare sonra zıplayabilir, havada çift zıplayamaz", () => {
+  const tower = new Tower();
+  // Dar bir platformun hemen sağ kenarına oyuncuyu koy
+  const f1 = tower.floors[1];
+  f1.x = 120;
+  f1.w = 80;
+
+  const p = new Player();
+  p.setCharacter(null);
+  p.x = f1.x + f1.w + 10; // tam sağ kenar ucunda
+  p.y = f1.y - p.h / 2;
+  p.vx = 5;
+  p.onGround = true;
+  p.coyote = COYOTE_FRAMES;
+
+  // Kenardan sağa kayıp 3 kare boşlukta düşsün, sonra 4. karede zıplasın
+  for (let i = 0; i < 3; i++) {
+    p.update({ ...noInput, right: true }, tower, ev());
+  }
+  assert.equal(p.onGround, false, "kenardan ayrılmış olmalı");
+
+  const eJump = ev();
+  p.update({ ...noInput, right: true, jumpEdge: true }, tower, eJump);
+  assert.ok(eJump.jumped !== null, "coyote süresi içinde zıplayabilmeli");
+
+  // Hemen sonraki karede tekrar basılsa bile havada çift zıplama olmamalı
+  const eDouble = ev();
+  p.update({ ...noInput, jumpEdge: true }, tower, eDouble);
+  assert.equal(eDouble.jumped, null, "havada çift zıplama yapılamamalı");
+});
+
+test("ardışık katlar makul yatay mesafede üretilir", () => {
+  const tower = new Tower();
+  let camY = 0;
+  for (let i = 0; i < 120; i++) {
+    camY -= GAP;
+    tower.recycle(camY);
+  }
+  for (let i = 2; i < tower.floors.length; i++) {
+    const prev = tower.floors[i - 1];
+    const cur = tower.floors[i];
+    if (prev.ground) continue;
+    const dx = Math.abs((cur.x + cur.w / 2) - (prev.x + prev.w / 2));
+    assert.ok(dx <= FLOOR_MAX_DX + 1, `ardışık katlar çok uzak: ${dx.toFixed(1)}px`);
+  }
 });
