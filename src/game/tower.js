@@ -91,6 +91,35 @@ export class Tower {
   }
 
   /**
+   * Devam etme durumunda oyuncunun güvenle doğacağı geniş bir kat hazırlar.
+   */
+  ensureSafeContinueFloor(targetN) {
+    const n = Math.max(1, Math.floor(Number(targetN) || 1));
+    const safeX = WALL + 16;
+    const safeW = W - WALL * 2 - 32; // duvarlar arasında neredeyse tam genişlik
+    let floor = this.floors.find((f) => f.n === n);
+    if (floor) {
+      floor.x = safeX;
+      floor.w = safeW;
+      floor.pickup = null;
+      floor.safeContinue = true;
+    } else {
+      floor = {
+        n,
+        x: safeX,
+        w: safeW,
+        y: floorY(n),
+        ground: false,
+        pickup: null,
+        safeContinue: true,
+      };
+      this.floors.push(floor);
+      this.floors.sort((a, b) => a.n - b.n);
+    }
+    return floor;
+  }
+
+  /**
    * Oyuncunun değdiği toplanabilir coin veya altını alır.
    * Aynı ödül asla iki kez toplanamaz.
    */

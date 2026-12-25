@@ -116,6 +116,12 @@ export class Renderer {
       c.fillStyle = "rgba(0,0,0,.40)";
       c.fillRect(f.x, y + h - 3, f.w, 3);
 
+      if (f.safeContinue) {
+        // Devam etme sonrası güvenli geniş kat parlaması
+        c.fillStyle = "rgba(255,217,138,.9)";
+        c.fillRect(f.x, y - 2, f.w, 2.5);
+      }
+
       if (f.n % 50 === 0) {
         c.fillStyle = "rgba(255,179,71,.85)";
         c.fillRect(f.x, y - 2, f.w, 2);

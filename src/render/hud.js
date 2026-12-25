@@ -94,4 +94,13 @@ export function drawHUD(ctx, world, best, hint = null) {
     roundRect(c, cx, 111, cw * (world.combo.timer / COMBO_WINDOW), 4, 2);
     c.fill();
   }
+
+  // Devam edince 2 saniyelik ekran duraklatma bilgisi
+  if ((world.continueFreezeFrames || 0) > 0) {
+    const sec = Math.ceil(world.continueFreezeFrames / 60);
+    c.textAlign = "center";
+    c.fillStyle = COLOR.goldHot;
+    c.font = `700 13px ${FONT}`;
+    c.fillText(`GÜVENLİ BAŞLANGIÇ · ${sec} SN`, W / 2, 128);
+  }
 }

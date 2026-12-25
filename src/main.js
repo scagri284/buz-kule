@@ -7,15 +7,17 @@ import {
   drawCharacters, drawAchievements, drawShop, drawAgeGate,
 } from "./ui/screens.js";
 import { getCharacter, newlyUnlocked } from "./game/characters.js";
-import { getCosmetic, SLOTS } from "./game/cosmetics.js";
-import { canShowRealMoney } from "./game/economy.js";
-import { evaluate as evalAchievements, updateStreak } from "./game/achievements.js";
+import { getCosmetic, SLOTS, STARTER_PACK } from "./game/cosmetics.js";
+import { canShowRealMoney, AD_REWARDS, SHOP_PRICES } from "./game/economy.js";
+import { evaluate as evalAchievements } from "./game/achievements.js";
 import { buildCard, shareCard } from "./core/share.js";
 import { createLoop } from "./core/loop.js";
 import { input, consumeEdges, initKeyboard, initTouch, pollGamepad, isTouch } from "./core/input.js";
 import * as store from "./core/storage.js";
 import * as audio from "./core/audio.js";
 import * as platform from "./core/platform.js";
+import * as ads from "./core/ads.js";
+import * as purchases from "./core/purchases.js";
 
 /* ---------- kurulum ---------- */
 
@@ -44,6 +46,9 @@ let shopConfirmItem = null;    // satın alma onayı bekleyen kozmetik
 let shopNotice = "";           // mağaza ekranı durum mesajı
 let ageInput = "";             // yaş ekranında geçici girilen rakamlar (kaydedilmez!)
 let ageError = "";             // geçersiz yıl uyarısı
+let doubledThisRun = false;    // bu oyunda 2x kristal reklamı izlendi mi (en fazla 1)
+let deadFeedback = null;       // ölüm ekranı reklam/durum mesajı
+let busyModal = false;         // test reklamı veya test ödemesi açıkken çift tıklamayı engelle
 
 // Bakiye ve kazanılan kristal için sayarak artma animasyonu
 const crystalAnim = {
@@ -113,6 +118,19 @@ function unlockAudio() {
 
 /* ---------- dünya ve olay bağlantıları ---------- */
 
+/** Bekleyen bir oyun sonucu varsa istatistik/kristale YALNIZCA BİR KEZ işler. */
+function ensureRunFinalized() {
+  if (!store.pendingRun()) return null;
+  const fin = store.finalizeRun();
+  if (fin.committed) {
+    lastRun = fin.lastRun;
+    if (fin.unlocks.length) {
+      lastUnlocks = fin.unlocks;
+    }
+  }
+  return fin;
+}
+
 const world = new World({
   jump(power) {
     audio.sfxJump(power);
@@ -149,34 +167,55 @@ const world = new World({
     platform.haptic.death();
     audio.stopMusic();
 
-    const before = structuredClone(store.stats());
-    const balanceBefore = store.crystals();
-    lastRun = store.recordRun(result);
     lastRunResult = result;
-
-    // Seri, istatistikler kaydedildikten sonra güncellenir
-    updateStreak(store.stats());
-    store.save();
-
-    // Oyun kristali aynı runId için en fazla bir kez eklenir
-    const grant = store.addCrystals(result.crystals || 0, "run:" + result.runId);
-    lastRunCrystals = {
-      floor: result.floorCrystals || 0,
-      combo: result.comboCrystals || 0,
-      pickup: result.pickupCrystals || 0,
-      total: grant.added,
-    };
-    startCrystalCount(grant.balance, grant.added, balanceBefore);
-
-    // Yeni açılanlar: karakterler + başarımlar
-    const chars = newlyUnlocked(before, store.stats());
-    const fresh = evalAchievements(store.stats(), store.achievements(), result);
-    if (fresh.length) store.grantAchievements(fresh.map((a) => a.id));
-
-    lastUnlocks = [...chars.map((c) => c.name), ...fresh.map((a) => a.name)];
-    if (lastUnlocks.length) audio.sfxRecord();
-
+    doubledThisRun = false;
+    deadFeedback = null;
     shareState = null;
+
+    const balanceBefore = store.crystals();
+
+    if (!result.continued) {
+      // Devam hakkı henüz kullanılmadı: sonucu geçici olarak sakla.
+      // Uygulama kapanırsa kaybolmaz; devam edilirse ayrı oyun sayılmaz.
+      store.setPendingRun(result);
+      lastRun = {
+        newFloorRecord: result.floor > store.stats().bestFloor,
+        newScoreRecord: result.score > store.stats().bestScore,
+      };
+      // Olası yeni açılışları önizle (kesin kayıt finalizeRun'da yapılır)
+      const simStats = structuredClone(store.stats());
+      simStats.runs += 1;
+      simStats.totalFloors += result.floor;
+      simStats.bestFloor = Math.max(simStats.bestFloor, result.floor);
+      simStats.bestCombo = Math.max(simStats.bestCombo, result.combo);
+      const previewChars = newlyUnlocked(store.stats(), simStats);
+      const previewAch = evalAchievements(simStats, store.achievements(), result);
+      lastUnlocks = [...previewChars.map((c) => c.name), ...previewAch.map((a) => a.name)];
+
+      lastRunCrystals = {
+        floor: result.floorCrystals || 0,
+        combo: result.comboCrystals || 0,
+        pickup: result.pickupCrystals || 0,
+        total: result.crystals || 0,
+        doubled: false,
+      };
+      startCrystalCount(balanceBefore + (result.crystals || 0), result.crystals || 0, balanceBefore);
+    } else {
+      // Devam hakkı zaten kullanıldı: tek oyun sonucunu hemen kesinleştir
+      const fin = store.finalizeRun(result);
+      lastRun = fin.lastRun;
+      lastUnlocks = fin.unlocks;
+      if (lastUnlocks.length) audio.sfxRecord();
+      lastRunCrystals = {
+        floor: result.floorCrystals || 0,
+        combo: result.comboCrystals || 0,
+        pickup: result.pickupCrystals || 0,
+        total: fin.grant?.added ?? 0,
+        doubled: false,
+      };
+      startCrystalCount(fin.grant?.balance ?? store.crystals(), fin.grant?.added ?? 0, balanceBefore);
+    }
+
     diedAt = performance.now();
     platform.releaseWakeLock();
   },
@@ -186,6 +225,7 @@ world.input = input;
 /* ---------- eylemler ---------- */
 
 function startGame() {
+  ensureRunFinalized();
   unlockAudio();
   world.setCharacter(getCharacter(store.character()));
   world.setCosmetics(store.equippedCosmetics());
@@ -195,6 +235,9 @@ function startGame() {
   lastRun = null;
   lastUnlocks = [];
   lastRunCrystals = null;
+  lastRunResult = null;
+  doubledThisRun = false;
+  deadFeedback = null;
   dailyBanner = null;
   shopConfirmItem = null;
   shopNotice = "";
@@ -207,6 +250,7 @@ function startGame() {
 
 async function doShare() {
   if (!lastRunResult) return;
+  ensureRunFinalized();
   shareState = { ok: true, text: "Kart hazırlanıyor…" };
   try {
     const card = buildCard({
@@ -243,16 +287,222 @@ function checkDailyLogin() {
 }
 
 function toMenu() {
+  ensureRunFinalized();
   world.state = STATE.MENU;
   screen = "menu";
   confirmWipe = false;
   settingsNotice = "";
   shopConfirmItem = null;
   shopNotice = "";
+  deadFeedback = null;
   world.setCosmetics(store.equippedCosmetics());
+  startCrystalCount(store.crystals(), 0, store.crystals());
   audio.stopMusic();
   platform.releaseWakeLock();
   checkDailyLogin();
+}
+
+/* ---------- ödüllü reklam ve test ödeme akışları (Aşama 5) ---------- */
+
+async function handleAdContinue() {
+  if (busyModal || world.state !== STATE.DEAD || world.continued) return;
+  const check = store.canWatchAd("continue");
+  if (!check.ok) {
+    deadFeedback = { ok: false, text: check.message };
+    return;
+  }
+
+  busyModal = true;
+  audio.suspend();
+  const res = await ads.showRewardedAd({
+    placement: "continue",
+    label: "Düştüğün yerden devam et",
+    rewardText: "Geniş güvenli kat",
+  });
+  audio.resume();
+  busyModal = false;
+
+  if (!res.ok) {
+    deadFeedback = { ok: false, text: res.message };
+    return;
+  }
+
+  // Reklam tamamlandı: geçici ölümü kaydetmeden iptal et ve aynı oyundan devam et
+  store.recordAdWatched("continue");
+  store.clearPendingRun();
+  if (world.continueFromDeath()) {
+    lastRun = null;
+    lastUnlocks = [];
+    lastRunCrystals = null;
+    deadFeedback = null;
+    shareState = null;
+    startCrystalCount(store.crystals(), 0, store.crystals());
+    loop.resync();
+    platform.requestWakeLock();
+    if (store.settings().music) audio.startMusic(() => world.intensity);
+  }
+}
+
+async function handleAdDoubleCrystals() {
+  if (busyModal || doubledThisRun || !lastRunResult || (lastRunResult.crystals || 0) <= 0) return;
+  const check = store.canWatchAd("double-crystals");
+  if (!check.ok) {
+    deadFeedback = { ok: false, text: check.message };
+    return;
+  }
+
+  const bonusAmount = lastRunResult.crystals;
+  busyModal = true;
+  audio.suspend();
+  const res = await ads.showRewardedAd({
+    placement: "double-crystals",
+    label: "Kristali 2x yap",
+    rewardText: `+${bonusAmount} Buz Kristali`,
+  });
+  audio.resume();
+  busyModal = false;
+
+  if (!res.ok) {
+    deadFeedback = { ok: false, text: res.message };
+    return;
+  }
+
+  // Önce oyunun ana ödülünü kesinleştir, sonra tek seferlik 2x bonusunu ekle
+  ensureRunFinalized();
+  store.recordAdWatched("double-crystals");
+  const before = store.crystals();
+  const bonus = store.addCrystals(bonusAmount, "double:" + lastRunResult.runId);
+  doubledThisRun = true;
+  if (lastRunCrystals) {
+    lastRunCrystals.total += bonus.added;
+    lastRunCrystals.doubled = true;
+  }
+  startCrystalCount(bonus.balance, lastRunCrystals?.total ?? bonus.added, before);
+  audio.sfxRecord();
+  deadFeedback = { ok: true, text: `+${bonus.added} bonus kristal eklendi!` };
+}
+
+async function handleShopCosmeticAd(itemId) {
+  if (busyModal) return;
+  const item = getCosmetic(itemId);
+  if (!item || !item.ads || store.hasCosmetic(item.id)) return;
+
+  const check = store.canWatchAd("shop-cosmetic");
+  if (!check.ok) {
+    shopNotice = check.message;
+    return;
+  }
+
+  const cur = store.adProgressFor(item.id);
+  busyModal = true;
+  audio.suspend();
+  const res = await ads.showRewardedAd({
+    placement: "shop-cosmetic",
+    label: item.name,
+    rewardText: `İlerleme ${cur + 1}/${item.ads}`,
+  });
+  audio.resume();
+  busyModal = false;
+
+  if (!res.ok) {
+    shopNotice = res.message;
+    return;
+  }
+
+  store.recordAdWatched("shop-cosmetic");
+  const prog = store.incrementCosmeticAdProgress(item.id);
+  if (prog.unlocked) {
+    world.setCosmetics(store.equippedCosmetics());
+    audio.sfxRecord();
+    shopNotice = `${item.name} açıldı ve takıldı!`;
+  } else {
+    audio.sfxCrystal(0.7);
+    shopNotice = `${item.name}: ${prog.progress}/${prog.required} reklam`;
+  }
+}
+
+async function handleShopCrystalAd() {
+  if (busyModal) return;
+  const check = store.canWatchAd("shop-crystals");
+  if (!check.ok) {
+    shopNotice = check.message;
+    return;
+  }
+
+  busyModal = true;
+  audio.suspend();
+  const res = await ads.showRewardedAd({
+    placement: "shop-crystals",
+    label: "Mağaza Kristal Ödülü",
+    rewardText: `+${AD_REWARDS.shopCrystals} Buz Kristali`,
+  });
+  audio.resume();
+  busyModal = false;
+
+  if (!res.ok) {
+    shopNotice = res.message;
+    return;
+  }
+
+  const st = store.recordAdWatched("shop-crystals");
+  const before = store.crystals();
+  const grant = store.addCrystals(AD_REWARDS.shopCrystals);
+  startCrystalCount(grant.balance, grant.added, before);
+  shopNotice = `+${grant.added} kristal eklendi (${st.shopCrystalsToday}/${st.shopCrystalLimit})`;
+}
+
+async function handleRealMoneyPurchase(productId) {
+  if (busyModal) return;
+  // 13 yaş altı veya yaşı bilinmeyen oyuncularda gerçek para teklifleri kapalıdır
+  if (!canShowRealMoney(store.ageGroup())) return;
+
+  let meta = null;
+  if (productId === SHOP_PRICES.legendary.productId) {
+    if (store.hasCosmetic("buz-sovalyesi")) {
+      shopNotice = "Buz Şövalyesi zaten sende var.";
+      return;
+    }
+    meta = {
+      productId,
+      name: "Buz Şövalyesi",
+      priceLabel: SHOP_PRICES.legendary.priceLabel,
+      desc: "Efsanevi kristal zırh kostümü",
+    };
+  } else if (productId === SHOP_PRICES.starterPack.productId) {
+    if (store.hasProduct(productId)) {
+      shopNotice = "Başlangıç Paketi tek seferliktir.";
+      return;
+    }
+    meta = {
+      productId,
+      name: STARTER_PACK.name,
+      priceLabel: STARTER_PACK.priceLabel,
+      desc: STARTER_PACK.desc,
+    };
+  }
+  if (!meta) return;
+
+  busyModal = true;
+  audio.suspend();
+  const res = await purchases.purchaseProduct(meta);
+  audio.resume();
+  busyModal = false;
+
+  if (!res.ok) {
+    shopNotice = res.message;
+    return;
+  }
+
+  const before = store.crystals();
+  const grant = store.grantRealMoneyProduct(productId);
+  if (grant.ok) {
+    world.setCosmetics(store.equippedCosmetics());
+    if (grant.bonusCrystals > 0) {
+      startCrystalCount(store.crystals(), grant.bonusCrystals, before);
+    }
+    audio.sfxRecord();
+  }
+  shopNotice = grant.message;
 }
 
 function doAction(action) {
@@ -341,8 +591,19 @@ function doAction(action) {
     return;
   }
   if (action.startsWith("shop-ad:")) {
-    // Reklam servisi Aşama 5'te bağlanacak — burada bedava ilerleme verilmez
-    shopNotice = "Ödüllü reklam akışı Aşama 5'te bağlanacak";
+    handleShopCosmeticAd(action.slice(8));
+    return;
+  }
+  if (action === "shop-free-crystals") {
+    handleShopCrystalAd();
+    return;
+  }
+  if (action === "ad-continue") {
+    handleAdContinue();
+    return;
+  }
+  if (action === "ad-double") {
+    handleAdDoubleCrystals();
     return;
   }
   if (action.startsWith("age-digit:")) {
@@ -384,10 +645,7 @@ function doAction(action) {
     return;
   }
   if (action.startsWith("shop-rm:")) {
-    // 13 yaş altı veya yaşı bilinmeyen oyuncularda gerçek para teklifleri kapalıdır
-    if (!canShowRealMoney(store.ageGroup())) return;
-    // Ödeme servisi Aşama 5'te bağlanacak — burada bedava ödül verilmez
-    shopNotice = "Test ödeme akışı Aşama 5'te bağlanacak";
+    handleRealMoneyPurchase(action.slice(8));
     return;
   }
   if (action === "share") {
@@ -438,6 +696,7 @@ function doAction(action) {
 /* ---------- işaretçi ---------- */
 
 canvas.addEventListener("pointerdown", (e) => {
+  if (busyModal) return;
   unlockAudio();
   const r = canvas.getBoundingClientRect();
   const x = ((e.clientX - r.left) / r.width) * W;
@@ -492,6 +751,10 @@ window.addEventListener("keydown", (e) => {
 platform.onVisibilityChange(
   () => {
     if (world.state === STATE.PLAY) world.pause();
+    // Teklif ekranında sekme veya uygulama kapanırsa oyun sonucu kaybolmasın
+    if (world.state === STATE.DEAD && store.pendingRun()) {
+      ensureRunFinalized();
+    }
     audio.suspend();
     audio.stopMusic();
   },
@@ -501,6 +764,10 @@ platform.onVisibilityChange(
   }
 );
 
+window.addEventListener("beforeunload", () => {
+  if (store.pendingRun()) ensureRunFinalized();
+});
+
 platform.setHaptics(store.settings().haptics);
 
 /* ---------- döngü ---------- */
@@ -508,6 +775,10 @@ platform.setHaptics(store.settings().haptics);
 function update() {
   pollGamepad();
   tickCrystalAnim();
+  if (busyModal) {
+    consumeEdges();
+    return;
+  }
 
   if (input.pauseEdge) {
     if (world.state === STATE.PLAY) {
@@ -564,6 +835,7 @@ function render(alpha) {
       owned: store.ownedCosmetics(),
       equipped: store.equippedCosmetics(),
       adProgress: store.adProgressMap(),
+      adInfo: store.adStatus(),
       tab: shopTab,
       character: getCharacter(store.character()),
       confirmBuy: shopConfirmItem,
@@ -580,6 +852,14 @@ function render(alpha) {
   } else if (world.state === STATE.PAUSED) {
     regions = drawPause(c, { world });
   } else if (world.state === STATE.DEAD) {
+    const canContinue =
+      !world.continued &&
+      !doubledThisRun &&
+      store.canWatchAd("continue").ok;
+    const canDouble =
+      !doubledThisRun &&
+      (lastRunResult?.crystals || 0) > 0 &&
+      store.canWatchAd("double-crystals").ok;
     regions = drawDead(c, {
       world,
       stats: st,
@@ -591,6 +871,10 @@ function render(alpha) {
       crystals: crystalAnim.shown,
       runCrystals: lastRunCrystals,
       earnedShown: crystalAnim.earnedShown,
+      canContinue,
+      canDouble,
+      doubleAmount: lastRunResult?.crystals || 0,
+      adFeedback: deadFeedback,
     });
   } else {
     drawHUD(c, world, st.bestFloor, world.tutorial.hint);
@@ -628,6 +912,10 @@ function boot(saved) {
   if (saved?.bestFloor > store.stats().bestFloor) {
     store.stats().bestFloor = saved.bestFloor;
     store.save();
+  }
+  // Önceki oturum teklif ekranında kapandıysa bekleyen oyun sonucunu kurtar
+  if (store.pendingRun()) {
+    store.finalizeRun();
   }
   world.setCharacter(getCharacter(store.character()));
   world.setCosmetics(store.equippedCosmetics());

@@ -2,9 +2,13 @@ import {
   dailyRewardForStreak,
   AGE_GROUPS,
   classifyAgeGroup,
+  dailyAdLimitFor,
+  AD_LIMITS,
+  SHOP_PRICES,
 } from "../game/economy.js";
-import { today, updateStreak } from "../game/achievements.js";
+import { today, updateStreak, evaluate as evalAchievements } from "../game/achievements.js";
 import { getCosmetic, SLOTS } from "../game/cosmetics.js";
+import { newlyUnlocked } from "../game/characters.js";
 
 /**
  * Kalıcı veri. localStorage her ortamda çalışmaz (gizli sekme, engellenmiş
@@ -62,6 +66,14 @@ const DEFAULTS = {
   // Yalnızca yaş grubu saklanır; doğum yılı kesinlikle kaydedilmez
   ageGroup: AGE_GROUPS.UNKNOWN,
   agePromptDone: false,
+  // Günlük ödüllü reklam sayaçları (yerel tarihe göre her gün sıfırlanır)
+  ads: {
+    date: null,
+    totalToday: 0,
+    shopCrystalsToday: 0,
+  },
+  // Teklif ekranında bekleyen oyun sonucu (uygulama kapanırsa kaybolmasın)
+  pendingRun: null,
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -118,6 +130,11 @@ function normalizeCache() {
     cache.ageGroup = AGE_GROUPS.UNKNOWN;
   }
   cache.agePromptDone = Boolean(cache.agePromptDone);
+  if (!cache.ads || typeof cache.ads !== "object") {
+    cache.ads = { date: null, totalToday: 0, shopCrystalsToday: 0 };
+  }
+  cache.ads.totalToday = Math.max(0, Math.floor(Number(cache.ads.totalToday) || 0));
+  cache.ads.shopCrystalsToday = Math.max(0, Math.floor(Number(cache.ads.shopCrystalsToday) || 0));
 }
 
 export function load() {
@@ -352,6 +369,172 @@ export function unequipCosmetic(slot) {
   cache.cosmetics.equipped[slot] = null;
   save();
   return true;
+}
+
+/* ---------- günlük reklam limitleri (Aşama 5) ---------- */
+
+function syncAdDate(now = today()) {
+  if (cache.ads.date !== now) {
+    cache.ads.date = now;
+    cache.ads.totalToday = 0;
+    cache.ads.shopCrystalsToday = 0;
+    save();
+  }
+}
+
+/** Bugünkü reklam kullanım ve kalan hak özetini döndürür. */
+export function adStatus(now = today()) {
+  syncAdDate(now);
+  const dailyLimit = dailyAdLimitFor(cache.ageGroup);
+  const totalToday = cache.ads.totalToday;
+  const shopCrystalsToday = cache.ads.shopCrystalsToday;
+  return {
+    totalToday,
+    dailyLimit,
+    remainingToday: Math.max(0, dailyLimit - totalToday),
+    shopCrystalsToday,
+    shopCrystalLimit: AD_LIMITS.shopCrystalDaily,
+    shopRemaining: Math.max(0, AD_LIMITS.shopCrystalDaily - shopCrystalsToday),
+  };
+}
+
+/** Verilen reklam yeri için günlük limit müsait mi? */
+export function canWatchAd(placement, now = today()) {
+  const st = adStatus(now);
+  if (st.totalToday >= st.dailyLimit) {
+    return {
+      ok: false,
+      reason: "daily-limit",
+      message: `Günlük reklam limitine ulaştın (${st.totalToday}/${st.dailyLimit}).`,
+      status: st,
+    };
+  }
+  if (placement === "shop-crystals" && st.shopCrystalsToday >= st.shopCrystalLimit) {
+    return {
+      ok: false,
+      reason: "shop-limit",
+      message: `Günlük kristal reklam hakkın doldu (${st.shopCrystalsToday}/${st.shopCrystalLimit}).`,
+      status: st,
+    };
+  }
+  return { ok: true, reason: "ok", message: "", status: st };
+}
+
+/** Başarıyla tamamlanan bir ödüllü reklamı günlük sayaca işler. */
+export function recordAdWatched(placement, now = today()) {
+  syncAdDate(now);
+  cache.ads.totalToday += 1;
+  if (placement === "shop-crystals") {
+    cache.ads.shopCrystalsToday += 1;
+  }
+  save();
+  return adStatus(now);
+}
+
+/* ---------- tek seferlik oyun sonucu kaydı (devam & kapanma güvenliği) ---------- */
+
+export const pendingRun = () => cache.pendingRun;
+
+/** Teklif ekranında beklerken oyun sonucunu geçici olarak güvenceye alır. */
+export function setPendingRun(runResult) {
+  cache.pendingRun = runResult ? structuredClone(runResult) : null;
+  save();
+}
+
+/** Oyuncu devam etmeyi seçtiğinde geçici ölümü kaydetmeden temizler. */
+export function clearPendingRun() {
+  if (!cache.pendingRun) return;
+  cache.pendingRun = null;
+  save();
+}
+
+/**
+ * Bir oyun sonucunu istatistik, skor, kristal ve başarımlara YALNIZCA BİR KEZ işler.
+ * Teklif ekranında uygulama kapansa bile bir sonraki açılışta çağrılarak sonuç kurtarılır.
+ */
+export function finalizeRun(runOverride = null) {
+  const run = runOverride || cache.pendingRun;
+  if (!run) return { committed: false, lastRun: null, grant: null, unlocks: [] };
+
+  const rewardKey = "run:" + (run.runId || `${run.floor}-${run.score}-${Date.now()}`);
+  // Aynı oyun zaten işlendiyse ikinci kez asla sayma
+  if (isRewardClaimed(rewardKey)) {
+    cache.pendingRun = null;
+    save();
+    return { committed: false, lastRun: null, grant: null, unlocks: [] };
+  }
+
+  const before = structuredClone(cache.stats);
+  const lastRun = recordRun(run);
+  updateStreak(cache.stats);
+
+  // Kristali tek seferlik anahtarla ekle (0 kristal olsa bile anahtarı işaretle)
+  let grant;
+  if ((run.crystals || 0) > 0) {
+    grant = addCrystals(run.crystals, rewardKey);
+  } else {
+    cache.economy.claimedRewards.push(rewardKey);
+    if (cache.economy.claimedRewards.length > MAX_CLAIMED_KEYS) {
+      cache.economy.claimedRewards = cache.economy.claimedRewards.slice(-MAX_CLAIMED_KEYS);
+    }
+    grant = { granted: true, added: 0, balance: crystals() };
+  }
+
+  const chars = newlyUnlocked(before, cache.stats);
+  const fresh = evalAchievements(cache.stats, cache.achievements, run);
+  if (fresh.length) grantAchievements(fresh.map((a) => a.id));
+
+  cache.pendingRun = null;
+  save();
+
+  return {
+    committed: true,
+    lastRun,
+    grant,
+    unlocks: [...chars.map((c) => c.name), ...fresh.map((a) => a.name)],
+    run,
+  };
+}
+
+/**
+ * Gerçek para (veya geliştirme testi) ile alınan ürünü kalıcı olarak teslim eder.
+ */
+export function grantRealMoneyProduct(productId) {
+  if (productId === SHOP_PRICES.legendary.productId) {
+    if (hasCosmetic("buz-sovalyesi")) {
+      return { ok: false, reason: "owned", message: "Bu kostüme zaten sahipsin." };
+    }
+    recordRealMoneyPurchase(productId, ["buz-sovalyesi"]);
+    cache.cosmetics.equipped.costume = "buz-sovalyesi";
+    save();
+    return {
+      ok: true,
+      productId,
+      bonusCrystals: 0,
+      message: "Buz Şövalyesi açıldı ve takıldı!",
+    };
+  }
+
+  if (productId === SHOP_PRICES.starterPack.productId) {
+    if (hasProduct(productId)) {
+      return { ok: false, reason: "owned", message: "Başlangıç Paketi tek seferliktir." };
+    }
+    recordRealMoneyPurchase(productId, ["altin-kasif"]);
+    cache.cosmetics.equipped.costume = "altin-kasif";
+    const bonus = addCrystals(
+      SHOP_PRICES.starterPack.bonusCrystals,
+      "product:" + productId
+    );
+    save();
+    return {
+      ok: true,
+      productId,
+      bonusCrystals: bonus.added,
+      message: `Başlangıç Paketi açıldı! Altın Kaşif + ${bonus.added} kristal`,
+    };
+  }
+
+  return { ok: false, reason: "unknown", message: "Bilinmeyen ürün." };
 }
 
 export function setCharacter(id) {

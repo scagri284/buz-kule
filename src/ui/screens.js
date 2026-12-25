@@ -4,6 +4,7 @@ import { drawTrailPreview } from "../render/cosmetics.js";
 import { CHARACTERS, isUnlocked, unlockLabel } from "../game/characters.js";
 import { ACHIEVEMENTS } from "../game/achievements.js";
 import { COSMETICS, RARITY_META, SLOTS, STARTER_PACK } from "../game/cosmetics.js";
+import { AD_REWARDS } from "../game/economy.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
 const DISPLAY = "'Bungee', Impact, sans-serif";
@@ -259,6 +260,10 @@ export function drawDead(
     crystals = 0,
     runCrystals = null,
     earnedShown = 0,
+    canContinue = false,
+    canDouble = false,
+    doubleAmount = 0,
+    adFeedback = null,
   }
 ) {
   const regions = [];
@@ -269,18 +274,18 @@ export function drawDead(
 
   c.textAlign = "center";
   c.fillStyle = COLOR.danger;
-  c.font = `28px ${DISPLAY}`;
-  c.fillText("DÜŞTÜN", W / 2, H * 0.16);
+  c.font = `26px ${DISPLAY}`;
+  c.fillText("DÜŞTÜN", W / 2, 92);
 
   c.fillStyle = COLOR.dim;
   c.font = `600 12px ${FONT}`;
-  c.fillText("ULAŞTIĞIN KAT", W / 2, H * 0.23);
+  c.fillText("ULAŞTIĞIN KAT", W / 2, 126);
   c.fillStyle = COLOR.text;
-  c.font = `700 58px ${FONT}`;
-  c.fillText(String(world.maxFloor), W / 2, H * 0.23 + 52);
+  c.font = `700 54px ${FONT}`;
+  c.fillText(String(world.maxFloor), W / 2, 174);
 
   // üç sütunlu özet
-  const row = H * 0.37;
+  const row = 210;
   const cols = [
     ["SKOR", String(Math.floor(world.score))],
     ["EN İYİ COMBO", String(world.combo.best)],
@@ -292,15 +297,15 @@ export function drawDead(
     c.font = `600 11px ${FONT}`;
     c.fillText(label, cx, row);
     c.fillStyle = COLOR.ice;
-    c.font = `700 24px ${FONT}`;
-    c.fillText(val, cx, row + 25);
+    c.font = `700 23px ${FONT}`;
+    c.fillText(val, cx, row + 24);
   });
 
   // Bu oyunda kazanılan Buz Kristali kutusu
-  const boxW = 286;
-  const boxH = 52;
+  const boxW = 300;
+  const boxH = 50;
   const boxX = W / 2 - boxW / 2;
-  const boxY = H * 0.44;
+  const boxY = 252;
   c.fillStyle = "rgba(95,200,222,.10)";
   roundRect(c, boxX, boxY, boxW, boxH, 11);
   c.fill();
@@ -310,12 +315,13 @@ export function drawDead(
 
   const totalEarned = runCrystals?.total ?? 0;
   const shown = totalEarned > 0 ? earnedShown : 0;
-  drawCrystalIcon(c, boxX + 26, boxY + 26, 9);
+  drawCrystalIcon(c, boxX + 24, boxY + 25, 9);
 
   c.textAlign = "left";
   c.fillStyle = totalEarned > 0 ? COLOR.goldHot : COLOR.dim;
-  c.font = `700 20px ${FONT}`;
-  c.fillText("+" + shown + " BUZ KRİSTALİ", boxX + 44, boxY + 24);
+  c.font = `700 19px ${FONT}`;
+  const titleSuffix = runCrystals?.doubled ? " (2X)" : "";
+  c.fillText("+" + shown + " BUZ KRİSTALİ" + titleSuffix, boxX + 42, boxY + 23);
 
   c.fillStyle = COLOR.ice;
   c.font = `600 12px ${FONT}`;
@@ -326,17 +332,17 @@ export function drawDead(
   const detail = parts.length
     ? parts.join("  +  ")
     : "Kat çıkarak, coin toplayarak ve combo ile kristal kazan";
-  c.fillText(detail, boxX + 44, boxY + 42);
+  c.fillText(detail, boxX + 42, boxY + 41);
 
   c.textAlign = "center";
   if (lastRun?.newFloorRecord) {
     c.fillStyle = COLOR.gold;
     c.font = `14px ${DISPLAY}`;
-    c.fillText("YENİ REKOR!", W / 2, H * 0.56);
+    c.fillText("YENİ REKOR!", W / 2, 328);
   } else {
     c.fillStyle = COLOR.dim;
     c.font = `600 14px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.56);
+    c.fillText("REKOR  " + Math.max(stats.bestFloor, world.maxFloor) + ". KAT", W / 2, 328);
   }
 
   // Bu oyunda açılanlar — ödülü hemen göstermek geri dönüşü besliyor
@@ -344,28 +350,73 @@ export function drawDead(
     c.fillStyle = COLOR.ice;
     c.font = `600 12px ${FONT}`;
     const line = unlocks.slice(0, 2).join("  ·  ");
-    c.fillText("AÇILDI:  " + line, W / 2, H * 0.60);
+    c.fillText("AÇILDI:  " + line, W / 2, 349);
   }
 
   if (canRestart) {
-    const bw = 190;
-    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.64, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
-    // Paylaşım butonu tekrar-oynadan hemen sonra: oyuncu en heyecanlı anda burada
-    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.64 + 54, w: 92, h: 38, label: "PAYLAŞ", action: "share", small: true });
-    button(c, regions, { x: W / 2 + 2, y: H * 0.64 + 54, w: 92, h: 38, label: "MENÜ", action: "menu", small: true });
+    // İsteğe bağlı ödüllü reklam teklifleri: geri sayım veya baskı yok
+    const offerY = 368;
+    if (canContinue && canDouble) {
+      button(c, regions, {
+        x: W / 2 - 144,
+        y: offerY,
+        w: 140,
+        h: 40,
+        label: "DEVAM (REKLAM)",
+        action: "ad-continue",
+        small: true,
+      });
+      button(c, regions, {
+        x: W / 2 + 4,
+        y: offerY,
+        w: 140,
+        h: 40,
+        label: `2X (+${doubleAmount})`,
+        action: "ad-double",
+        small: true,
+      });
+    } else if (canContinue) {
+      button(c, regions, {
+        x: W / 2 - 110,
+        y: offerY,
+        w: 220,
+        h: 40,
+        label: "DEVAM ET (REKLAM)",
+        action: "ad-continue",
+        small: true,
+      });
+    } else if (canDouble) {
+      button(c, regions, {
+        x: W / 2 - 110,
+        y: offerY,
+        w: 220,
+        h: 40,
+        label: `2X KRİSTAL (+${doubleAmount})`,
+        action: "ad-double",
+        small: true,
+      });
+    }
 
-    if (shareState) {
+    // TEKRAR OYNA her zaman belirgin, sabit ve kolayca erişilebilir
+    const bw = 220;
+    const playY = 422;
+    button(c, regions, { x: W / 2 - bw / 2, y: playY, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
+    button(c, regions, { x: W / 2 - bw / 2, y: playY + 54, w: 106, h: 38, label: "PAYLAŞ", action: "share", small: true });
+    button(c, regions, { x: W / 2 + 4, y: playY + 54, w: 106, h: 38, label: "MENÜ", action: "menu", small: true });
+
+    const feedback = adFeedback || shareState;
+    if (feedback?.text) {
       c.textAlign = "center";
-      c.fillStyle = shareState.ok ? COLOR.ice : COLOR.danger;
-      c.font = `600 12px ${FONT}`;
-      c.fillText(shareState.text, W / 2, H * 0.64 + 110);
+      c.fillStyle = feedback.ok ? COLOR.ice : COLOR.danger;
+      c.font = `600 13px ${FONT}`;
+      c.fillText(feedback.text, W / 2, playY + 112);
     }
 
     c.globalAlpha = blink();
     c.fillStyle = COLOR.goldHot;
     c.font = `11px ${DISPLAY}`;
     c.textAlign = "center";
-    c.fillText(isTouch ? "DOKUN" : "BOŞLUK", W / 2, H * 0.92);
+    c.fillText(isTouch ? "TEKRAR İÇİN DOKUN" : "TEKRAR İÇİN BOŞLUK", W / 2, 658);
     c.globalAlpha = 1;
   }
 
@@ -676,6 +727,7 @@ export function drawShop(
     owned = [],
     equipped = {},
     adProgress = {},
+    adInfo = null,
     tab = SLOTS.ACCESSORY,
     character,
     confirmBuy = null,
@@ -698,19 +750,55 @@ export function drawShop(
   const tabW = 114;
   const tabGap = 9;
   const tabX0 = 20;
-  const tabY = 58;
+  const tabY = 54;
   SHOP_TABS.forEach((t, i) => {
     const active = t.id === tab;
     button(c, targetRegions, {
       x: tabX0 + i * (tabW + tabGap),
       y: tabY,
       w: tabW,
-      h: 32,
+      h: 30,
       label: t.label,
       action: "shop-tab:" + t.id,
       accent: active,
       small: true,
     });
+  });
+
+  // Mağazada günlük +60 kristal ödüllü reklam çubuğu (günde en fazla 3)
+  const barY = 92;
+  const barH = 34;
+  const usedShop = adInfo?.shopCrystalsToday ?? 0;
+  const maxShop = adInfo?.shopCrystalLimit ?? 3;
+  const usedDaily = adInfo?.totalToday ?? 0;
+  const maxDaily = adInfo?.dailyLimit ?? 5;
+  const canShopAd = usedShop < maxShop && usedDaily < maxDaily;
+
+  c.fillStyle = "rgba(95,200,222,.10)";
+  roundRect(c, 20, barY, W - 40, barH, 10);
+  c.fill();
+  c.strokeStyle = "rgba(95,200,222,.32)";
+  c.lineWidth = 1.2;
+  c.stroke();
+
+  drawCrystalIcon(c, 36, barY + barH / 2, 6.5);
+  c.textAlign = "left";
+  c.fillStyle = COLOR.goldHot;
+  c.font = `700 13px ${FONT}`;
+  c.fillText(`+${AD_REWARDS.shopCrystals} KRİSTAL`, 49, barY + 15);
+  c.fillStyle = COLOR.dim;
+  c.font = `600 11px ${FONT}`;
+  c.fillText(`Kristal: ${usedShop}/${maxShop}  ·  Günlük reklam: ${usedDaily}/${maxDaily}`, 49, barY + 28);
+
+  button(c, targetRegions, {
+    x: W - 128,
+    y: barY + 4,
+    w: 102,
+    h: 26,
+    label: canShopAd ? "REKLAM İZLE" : "LİMİT DOLDU",
+    action: "shop-free-crystals",
+    accent: canShopAd,
+    small: true,
   });
 
   // Seçili sekmedeki eşyaları listele
@@ -723,9 +811,9 @@ export function drawShop(
 
   const cardX = 20;
   const cardW = W - 40;
-  const cardH = tab === SLOTS.ACCESSORY ? 114 : tab === SLOTS.TRAIL ? 128 : 168;
-  const cardGap = tab === SLOTS.ACCESSORY ? 8 : tab === SLOTS.TRAIL ? 10 : 14;
-  let y = 102;
+  const cardH = tab === SLOTS.ACCESSORY ? 105 : tab === SLOTS.TRAIL ? 122 : 162;
+  const cardGap = tab === SLOTS.ACCESSORY ? 6 : tab === SLOTS.TRAIL ? 8 : 12;
+  let y = 134;
 
   for (const item of items) {
     const isOwned = owned.includes(item.id);

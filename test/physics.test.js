@@ -18,9 +18,12 @@ import {
   dailyAdLimitFor,
   AGE_GROUPS,
   SHOP_PRICES,
+  CONTINUE_PAUSE_FRAMES,
 } from "../src/game/economy.js";
 import { COSMETICS, SLOTS, getCosmetic } from "../src/game/cosmetics.js";
 import * as store from "../src/core/storage.js";
+import * as ads from "../src/core/ads.js";
+import * as purchases from "../src/core/purchases.js";
 
 /**
  * Oyun mantığı tarayıcıdan bağımsız olduğu için doğrudan node ile
@@ -805,4 +808,165 @@ test("bloklardaki altın ve coinler bir kez toplanır ve kristale eklenir", () =
   world.update();
   assert.equal(deathResult.pickupCrystals, 7);
   assert.equal(deathResult.crystals, 17);
+});
+
+/* ---------- Aşama 5: Ödüllü reklam limitleri, devam etme ve eski kayıt taşıma ---------- */
+
+test("günlük reklam limitleri yaş grubuna ve mağaza limitine uyar", () => {
+  store.resetAll();
+  // Çocuk yaş grubu: günlük en fazla 5 reklam, mağaza +60 kristal günde en fazla 3
+  store.submitBirthYear(2016, 2026);
+  const d = "2026-07-01";
+
+  for (let i = 0; i < 3; i++) {
+    assert.equal(store.canWatchAd("shop-crystals", d).ok, true);
+    store.recordAdWatched("shop-crystals", d);
+  }
+  // 4. mağaza kristal reklamı engellenmeli (3/3 doldu)
+  assert.equal(store.canWatchAd("shop-crystals", d).ok, false);
+  // Ama genel günlük limit (5) için 2 hak daha var
+  assert.equal(store.canWatchAd("continue", d).ok, true);
+  store.recordAdWatched("continue", d);
+  store.recordAdWatched("shop-cosmetic", d);
+  // 5/5 doldu → artık hiçbir reklam izlenemez
+  assert.equal(store.canWatchAd("continue", d).ok, false);
+
+  // Yeni gün gelince sayaçlar sıfırlanır
+  assert.equal(store.canWatchAd("shop-crystals", "2026-07-02").ok, true);
+
+  // Yetişkin yaş grubunda günlük limit 12
+  store.submitBirthYear(1995, 2026);
+  assert.equal(store.adStatus("2026-07-02").dailyLimit, 12);
+});
+
+test("devam edince geniş güvenli katta başlar, combo sıfırlanır ve ekran 2 saniye kaymaz", () => {
+  let deathInfo = null;
+  const world = new World({ death: (r) => (deathInfo = r) });
+  world.input = { ...noInput };
+  world.start(false);
+
+  world.maxFloor = 25;
+  world.combo.land(10); // aktif combo 10, en iyi 10
+  world.player.y = world.camY + 5000;
+  world.update();
+  assert.equal(world.state, STATE.DEAD);
+  assert.equal(deathInfo.continued, false);
+
+  // 1. devam başarılı
+  const ok = world.continueFromDeath();
+  assert.equal(ok, true);
+  assert.equal(world.state, STATE.PLAY);
+  assert.equal(world.combo.floors, 0, "aktif combo sıfırlanmalı");
+  assert.equal(world.combo.best, 10, "oyunun en iyi combo değeri korunmalı");
+  assert.equal(world.continueFreezeFrames, CONTINUE_PAUSE_FRAMES, "2 saniye (120 kare) kaymama süresi");
+
+  // Geniş güvenli kat kontrolü
+  const safe = world.tower.floors.find((f) => f.n === 25);
+  assert.ok(safe && safe.w >= W - WALL * 2 - 35, "devam katı geniş olmalı");
+
+  // 2 saniye boyunca kamera otomatik aşağı kaymamalı
+  const camStart = world.camY;
+  for (let i = 0; i < CONTINUE_PAUSE_FRAMES; i++) world.update();
+  assert.equal(world.camY, camStart, "2 saniye boyunca ekran kaymamalı");
+
+  // Tekrar ölünce 2. kez devam edilemez
+  world.player.y = world.camY + 5000;
+  world.update();
+  assert.equal(world.state, STATE.DEAD);
+  assert.equal(world.continueFromDeath(), false, "oyun başına en fazla 1 kez devam edilir");
+});
+
+test("devam edilince ilk ölüm ayrı oyun sayılmaz; kapanmada bekleyen sonuç kaybolmaz", () => {
+  store.resetAll();
+
+  // Senaryo A: ilk ölümde devam edildi → finalde tek oyun sayılmalı
+  const firstDeath = { runId: "r-single", floor: 15, score: 400, combo: 4, jumps: 20, crystals: 15 };
+  store.setPendingRun(firstDeath);
+  store.clearPendingRun(); // oyuncu devam etti
+
+  const finalDeath = { runId: "r-single", floor: 32, score: 1100, combo: 8, jumps: 45, crystals: 32 };
+  const fin1 = store.finalizeRun(finalDeath);
+  assert.equal(fin1.committed, true);
+  assert.equal(store.stats().runs, 1, "devam edilen oyun tek oyun sayılmalı");
+  assert.equal(store.stats().bestFloor, 32);
+  assert.equal(store.crystals(), 32);
+
+  // Aynı run tekrar finalize edilirse ikinci kez işlenmemeli
+  const dup = store.finalizeRun(finalDeath);
+  assert.equal(dup.committed, false);
+  assert.equal(store.stats().runs, 1);
+  assert.equal(store.crystals(), 32);
+
+  // Senaryo B: teklif ekranında uygulama kapandı → pendingRun kurtarılır
+  const crashRun = { runId: "r-crash", floor: 20, score: 700, combo: 5, jumps: 30, crystals: 20 };
+  store.setPendingRun(crashRun);
+  assert.ok(store.pendingRun(), "bekleyen sonuç kayıtlı olmalı");
+  const recovered = store.finalizeRun();
+  assert.equal(recovered.committed, true);
+  assert.equal(store.stats().runs, 2);
+  assert.equal(store.crystals(), 52);
+  assert.equal(store.pendingRun(), null);
+});
+
+test("sahte reklam ve ödeme geliştirme modu dışında bedava ödül vermez", async () => {
+  // Node ortamında location/import.meta.env.DEV yok → isDevMode() false olmalı
+  assert.equal(ads.isDevMode(), false);
+
+  const adRes = await ads.showRewardedAd({ placement: "continue" });
+  assert.equal(adRes.ok, false, "yayın ortamında sahte reklam ödül vermemeli");
+
+  const buyRes = await purchases.purchaseProduct({ productId: "baslangic_paketi" });
+  assert.equal(buyRes.ok, false, "yayın ortamında sahte ödeme ürün açmamalı");
+});
+
+test("Başlangıç Paketi tek seferliktir: Altın Kaşif + 1500 kristal verir ve sıfırlamada korunur", () => {
+  store.resetAll();
+  const first = store.grantRealMoneyProduct(SHOP_PRICES.starterPack.productId);
+  assert.equal(first.ok, true);
+  assert.equal(first.bonusCrystals, 1500);
+  assert.equal(store.hasCosmetic("altin-kasif"), true);
+  assert.equal(store.crystals(), 1500);
+
+  // İkinci kez verilemez (tek seferlik)
+  const second = store.grantRealMoneyProduct(SHOP_PRICES.starterPack.productId);
+  assert.equal(second.ok, false);
+  assert.equal(store.crystals(), 1500);
+
+  // Sıfırlama sonrası Altın Kaşif korunur
+  store.resetAll();
+  assert.equal(store.hasCosmetic("altin-kasif"), true);
+});
+
+test("eski buzkule.v1 kaydı taşınırken rekor, karakter ve başarımlar kaybolmaz", () => {
+  // Tarayıcı dışındaki testte sahte localStorage ile eski v0.4 kaydını simüle et
+  const legacySave = {
+    settings: { sound: false, music: true, haptics: false },
+    stats: { runs: 14, totalFloors: 420, bestFloor: 65, bestScore: 3400, bestCombo: 18, streak: 3, bestStreak: 5, lastPlayDate: "2026-05-10" },
+    scores: [{ floor: 65, score: 3400, combo: 18, at: 1700000000000 }],
+    character: "demir",
+    achievements: ["ilk-tirmanis", "yukseliyor", "bulutlarin-ustu"],
+    tutorialDone: true,
+  };
+
+  const mem = new Map([["buzkule.v1", JSON.stringify(legacySave)]]);
+  const prevLS = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  try {
+    store.load();
+    assert.equal(store.stats().bestFloor, 65, "eski rekor korunmalı");
+    assert.equal(store.stats().runs, 14);
+    assert.equal(store.character(), "demir", "seçili karakter korunmalı");
+    assert.deepEqual(store.achievements(), ["ilk-tirmanis", "yukseliyor", "bulutlarin-ustu"], "başarımlar korunmalı");
+    assert.equal(store.tutorialDone(), true);
+    assert.equal(store.crystals(), 0, "yeni ekonomi alanı güvenle 0 başlar");
+    assert.equal(store.ageGroup(), AGE_GROUPS.UNKNOWN, "yaş bilinmiyorsa güvenli varsayılan");
+    assert.equal(canShowRealMoney(store.ageGroup()), false);
+  } finally {
+    globalThis.localStorage = prevLS;
+  }
 });

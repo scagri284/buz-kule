@@ -28,6 +28,14 @@ export class Combo {
     this.best = 0;
   }
 
+  /** Aktif combo'yu sıfırlar ama bu oyundaki en iyi combo rekorunu korur. */
+  clearActive() {
+    this.floors = 0;
+    this.jumps = 0;
+    this.timer = 0;
+    this.lastTier = -1;
+  }
+
   get active() {
     return this.floors >= 2;
   }

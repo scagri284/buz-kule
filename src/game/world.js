@@ -9,7 +9,12 @@ import { Combo } from "./combo.js";
 import { Particles, Popups, SpeedLines, TrailParticles } from "./particles.js";
 import { Tutorial } from "./tutorial.js";
 import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
-import { floorCrystals, comboCrystals, pickupCrystals } from "./economy.js";
+import {
+  floorCrystals,
+  comboCrystals,
+  pickupCrystals,
+  CONTINUE_PAUSE_FRAMES,
+} from "./economy.js";
 
 let runSeq = 0; // her oyuna benzersiz kimlik üretir (aynı ödül iki kez verilmesin)
 
@@ -81,6 +86,8 @@ export class World {
     this.pickupCrystals = 0; // bloklardan toplanan coin ve altın kristalleri
     this.coinsCollected = 0;
     this.goldsCollected = 0;
+    this.continued = false;        // bu oyunda devam hakkı kullanıldı mı (en fazla 1)
+    this.continueFreezeFrames = 0; // devam sonrası ekran kaymama süresi (kare)
   }
 
   start(withTutorial = false) {
@@ -110,6 +117,41 @@ export class World {
     if (closed > 0) this.on.comboEnd?.(closed, reward);
   }
 
+  /**
+   * Reklamla düştüğü yerden devam etme (oyun başına en fazla 1 kez).
+   * Geniş ve güvenli bir katta başlar, aktif combo sıfırlanır, ekran 2 saniye kaymaz.
+   */
+  continueFromDeath() {
+    if (this.state !== STATE.DEAD || this.continued) return false;
+
+    this.continued = true;
+    const safeFloor = this.tower.ensureSafeContinueFloor(Math.max(1, this.maxFloor));
+    this.player.x = safeFloor.x + safeFloor.w / 2;
+    this.player.y = safeFloor.y - this.player.h / 2;
+    this.player.px = this.player.x;
+    this.player.py = this.player.y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.onGround = true;
+    this.player.jumpBuffer = 0;
+    this.player.squash = 1;
+    this.player.lastFloor = safeFloor.n;
+    this.player.jumpFrom = safeFloor.n;
+
+    // Aktif combo sıfırlanır (oyundaki en iyi combo korunur)
+    this.combo.clearActive();
+
+    // Kamera güvenli katı ortalar ve 2 saniye (120 kare) otomatik kaymaz
+    this.camY = this.player.y - H * 0.65;
+    this.scrollSpeed = 0;
+    this.continueFreezeFrames = CONTINUE_PAUSE_FRAMES;
+    this.shake = 0;
+    this.tower.recycle(this.camY);
+
+    this.state = STATE.PLAY;
+    return true;
+  }
+
   die() {
     if (this.state !== STATE.PLAY) return;
     // Ölüm anında açık kalmış bir combo varsa kristal hakkı kaybolmasın
@@ -126,6 +168,7 @@ export class World {
     const pickupEarned = this.pickupCrystals;
     this.on.death?.({
       runId: this.runId,
+      continued: this.continued,
       floor: this.maxFloor,
       score: Math.floor(this.score),
       combo: this.combo.best,
@@ -204,10 +247,16 @@ export class World {
     const want = this.player.y - H * 0.62;
     if (want < this.camY) this.camY = want;
 
-    const stage = Math.floor(this.maxFloor / STAGE_SIZE);
-    const target = this.maxFloor >= SCROLL_START_FLOOR ? SCROLL_BASE + stage * SCROLL_PER_STAGE : 0;
-    this.scrollSpeed += (target - this.scrollSpeed) * 0.02;
-    this.camY -= this.scrollSpeed;
+    if (this.continueFreezeFrames > 0) {
+      // Devam sonrası 2 saniye boyunca ekran otomatik kaymaz
+      this.continueFreezeFrames--;
+      this.scrollSpeed = 0;
+    } else {
+      const stage = Math.floor(this.maxFloor / STAGE_SIZE);
+      const target = this.maxFloor >= SCROLL_START_FLOOR ? SCROLL_BASE + stage * SCROLL_PER_STAGE : 0;
+      this.scrollSpeed += (target - this.scrollSpeed) * 0.02;
+      this.camY -= this.scrollSpeed;
+    }
 
     this.tower.recycle(this.camY);
 
