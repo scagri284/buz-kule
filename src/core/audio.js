@@ -97,9 +97,17 @@ export function sfxJump(power) {
   noise({ dur: 0.05, vol: 0.07, cutoff: 2600 });
 }
 
-export function sfxLand(power) {
+export function sfxLand(power, material = "stone") {
   noise({ dur: 0.08, vol: 0.1 + power * 0.14, cutoff: 700 + power * 900 });
-  tone({ freq: 140, freq2: 70, type: "sine", dur: 0.09, vol: 0.12 });
+  if (material === "wood") {
+    tone({ freq: 185, freq2: 95, type: "triangle", dur: 0.08, vol: 0.13 });
+  } else if (material === "steel") {
+    tone({ freq: 420, freq2: 260, type: "triangle", dur: 0.07, vol: 0.1 });
+  } else if (material === "ice" || material === "crystal") {
+    tone({ freq: 520, freq2: 340, type: "sine", dur: 0.07, vol: 0.09 });
+  } else {
+    tone({ freq: 140, freq2: 70, type: "sine", dur: 0.09, vol: 0.12 });
+  }
 }
 
 export function sfxWall(power, chain = 1) {

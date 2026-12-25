@@ -122,12 +122,74 @@ function buildGroundTile() {
   return cv;
 }
 
+/** Kaya platformları için yontulmuş taş derz dokusu (48x16). */
+function buildStoneTile() {
+  const cv = makeCanvas(48, 16);
+  const c = cv.getContext("2d");
+
+  c.strokeStyle = "rgba(0,0,0,0.22)";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(16.5, 4);
+  c.lineTo(16.5, 16);
+  c.moveTo(36.5, 4);
+  c.lineTo(36.5, 16);
+  c.stroke();
+
+  for (let i = 0; i < 14; i++) {
+    const x = (i * 13 + 3) % 45;
+    const y = 3 + ((i * 7) % 10);
+    c.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.16)";
+    c.fillRect(x, y, 2, 1.4);
+  }
+  return cv;
+}
+
+/** Ahşap platformları için yatay damar ve kalas birleşim dokusu (64x16). */
+function buildWoodTile() {
+  const cv = makeCanvas(64, 16);
+  const c = cv.getContext("2d");
+
+  c.fillStyle = "rgba(0,0,0,0.16)";
+  c.fillRect(0, 5, 64, 1);
+  c.fillRect(0, 9.5, 64, 1);
+  c.fillStyle = "rgba(255,230,200,0.10)";
+  c.fillRect(0, 6.5, 64, 1);
+
+  // Kalas dikey ek yeri
+  c.fillStyle = "rgba(0,0,0,0.24)";
+  c.fillRect(31, 0, 1.5, 16);
+  return cv;
+}
+
+/** Çelik platformlar için metalik çapraz şerit dokusu (32x16). */
+function buildSteelTile() {
+  const cv = makeCanvas(32, 16);
+  const c = cv.getContext("2d");
+
+  c.fillStyle = "rgba(255,255,255,0.11)";
+  c.beginPath();
+  c.moveTo(0, 16);
+  c.lineTo(10, 0);
+  c.lineTo(15, 0);
+  c.lineTo(5, 16);
+  c.closePath();
+  c.fill();
+
+  c.fillStyle = "rgba(0,0,0,0.18)";
+  c.fillRect(0, 7, 32, 1.2);
+  return cv;
+}
+
 /** Verilen canvas bağlamı için dokuları bir kez üretip önbelleğe alır. */
 export function createTextures(ctx) {
   const wallTile = buildWallTile();
   const iceTile = buildIceTile();
   const grainTile = buildBackdropGrain();
   const groundTile = buildGroundTile();
+  const stoneTile = buildStoneTile();
+  const woodTile = buildWoodTile();
+  const steelTile = buildSteelTile();
 
   return {
     wallTile,
@@ -136,5 +198,8 @@ export function createTextures(ctx) {
     icePattern: ctx.createPattern(iceTile, "repeat"),
     grainPattern: ctx.createPattern(grainTile, "repeat"),
     groundPattern: ctx.createPattern(groundTile, "repeat"),
+    stonePattern: ctx.createPattern(stoneTile, "repeat"),
+    woodPattern: ctx.createPattern(woodTile, "repeat"),
+    steelPattern: ctx.createPattern(steelTile, "repeat"),
   };
 }

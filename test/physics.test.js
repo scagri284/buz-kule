@@ -9,7 +9,7 @@ import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js"
 import { updateStreak, evaluate } from "../src/game/achievements.js";
 import {
   GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES, COYOTE_FRAMES,
-  FLOOR_MAX_DX, JUMP_BASE, DROP_SPEED, SPECIAL_FLOORS,
+  FLOOR_MAX_DX, JUMP_BASE, DROP_SPEED, SPECIAL_FLOORS, floorStyleFor,
 } from "../src/game/config.js";
 import {
   floorCrystals,
@@ -1294,4 +1294,16 @@ test("animasyon durumları: yüksek zıplamada takla, inişte kat esnemesi ve ş
   assert.ok(f1.landDip > 1, `inişte platform hafif esnemeli: ${f1.landDip}`);
   for (let i = 0; i < 30; i++) world.tower.update();
   assert.equal(f1.landDip, 0, "platform esnemesi yumuşakça sıfırlanmalı");
+});
+
+test("her 15 katta bir platform tabanı değişir ve ilk taban buz değildir (Kaya ile başlar)", () => {
+  assert.equal(floorStyleFor(0).id, "stone", "0-14 arası Kaya ile başlamalı");
+  assert.equal(floorStyleFor(14).id, "stone");
+  assert.equal(floorStyleFor(15).id, "wood", "15-29 arası Ahşap olmalı");
+  assert.equal(floorStyleFor(30).id, "ice", "30-44 arası Buz olmalı");
+  assert.equal(floorStyleFor(45).id, "crystal");
+  assert.equal(floorStyleFor(60).id, "steel");
+  assert.equal(floorStyleFor(75).id, "obsidian");
+  assert.equal(floorStyleFor(90).id, "marble");
+  assert.equal(floorStyleFor(105).id, "stone", "105. katta döngü temizce başa dönmeli");
 });

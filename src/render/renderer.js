@@ -1,4 +1,4 @@
-import { W, H, WALL } from "../game/config.js";
+import { W, H, WALL, FLOOR_STYLE_STEP, floorStyleFor } from "../game/config.js";
 import { floorY } from "../game/tower.js";
 import { drawCharacterVisual, drawTrailParticles } from "./cosmetics.js";
 import { createTextures } from "./textures.js";
@@ -237,9 +237,10 @@ export class Renderer {
       if (y < -40 || y > H + 46) continue;
 
       if (f.ground) {
-        c.fillStyle = theme.floor;
+        const gStyle = floorStyleFor(0);
+        c.fillStyle = gStyle.body;
         c.fillRect(0, y, W, H - y + 60);
-        // Zemin taş-buz blok dokusu
+        // Zemin taş blok dokusu
         if (this.textures?.groundPattern) {
           c.save();
           c.translate(0, y);
@@ -247,10 +248,10 @@ export class Renderer {
           c.fillRect(0, 0, W, H - y + 60);
           c.restore();
         }
-        // Zemin üst buz şeridi ve yumuşak alt gölge
-        c.fillStyle = theme.ice[0];
+        // Zemin üst ince kar/taş şeridi ve yumuşak alt gölge
+        c.fillStyle = gStyle.top[0];
         c.fillRect(0, y, W, 2.5);
-        c.fillStyle = theme.ice[1];
+        c.fillStyle = gStyle.top[1];
         c.fillRect(0, y + 2.5, W, 3.5);
         const gSh = c.createLinearGradient(0, y + 6, 0, y + 24);
         gSh.addColorStop(0, "rgba(0,0,0,0.34)");
@@ -357,48 +358,79 @@ export class Renderer {
         c.fillRect(fx + 4, fy + 2, 4, 2);
         c.fillRect(fx + f.w - 8, fy + 2, 4, 2);
       } else {
-        // Standart buz katı: kristal doku, üst parlama şeridi ve hafif alt buz sarkıtları
-        c.fillStyle = theme.floor;
+        // Her 15 katta bir değişen taban malzemesi (Kaya → Ahşap → Buz → Kristal → Çelik → Obsidyen → Mermer)
+        const st = floorStyleFor(f.n);
+        c.fillStyle = st.body;
         c.fillRect(fx, fy, f.w, h);
 
         const g = c.createLinearGradient(0, fy, 0, fy + h);
-        g.addColorStop(0, theme.ice[0]);
-        g.addColorStop(0.35, theme.ice[1]);
-        g.addColorStop(1, theme.ice[2]);
+        g.addColorStop(0, st.top[0]);
+        g.addColorStop(0.35, st.top[1]);
+        g.addColorStop(1, st.top[2]);
         c.fillStyle = g;
         c.fillRect(fx, fy, f.w, 6);
 
-        // Prosedürel diyagonal kristal buz dokusu
-        if (this.textures?.icePattern) {
+        // Malzemeye özel prosedürel yüzey dokusu
+        const pat =
+          st.id === "stone" || st.id === "obsidian"
+            ? this.textures?.stonePattern
+            : st.id === "wood"
+              ? this.textures?.woodPattern
+              : st.id === "steel"
+                ? this.textures?.steelPattern
+                : this.textures?.icePattern;
+        if (pat) {
           c.save();
           c.translate(fx, fy);
-          c.fillStyle = this.textures.icePattern;
+          c.fillStyle = pat;
           c.fillRect(0, 0, f.w, h - 2);
           c.restore();
         }
 
-        // Üst kenarda keskin buz parıltısı
-        c.fillStyle = "rgba(255,255,255,0.42)";
+        // Üst kenarda ince ışık şeridi
+        c.fillStyle = st.id === "obsidian" ? "rgba(255,130,80,0.30)" : "rgba(255,255,255,0.36)";
         c.fillRect(fx + 1, fy, f.w - 2, 1.4);
 
         c.fillStyle = "rgba(0,0,0,.40)";
         c.fillRect(fx, fy + h - 3, f.w, 3);
 
-        // Alt kenarda ince buz sarkıtları (deterministik konum)
-        c.fillStyle = theme.ice[2];
-        c.globalAlpha = 0.55;
-        const icicles = Math.min(4, Math.floor(f.w / 36));
-        for (let i = 0; i < icicles; i++) {
-          const ix = fx + 14 + ((f.n * 29 + i * 37) % Math.max(8, Math.floor(f.w - 28)));
-          const il = 3 + ((f.n + i) % 4);
-          c.beginPath();
-          c.moveTo(ix - 2.5, fy + h);
-          c.lineTo(ix, fy + h + il);
-          c.lineTo(ix + 2.5, fy + h);
-          c.closePath();
-          c.fill();
+        // Malzemeye özgü küçük ayırt edici detaylar
+        if (st.id === "wood") {
+          // Kalas uçlarında küçük çivi başları
+          c.fillStyle = "#2b1b10";
+          c.fillRect(fx + 6, fy + 4, 2.2, 2.2);
+          c.fillRect(fx + f.w - 8.2, fy + 4, 2.2, 2.2);
+        } else if (st.id === "steel") {
+          // Perçin noktaları
+          c.fillStyle = "rgba(225,245,255,0.65)";
+          for (let rx = fx + 8; rx < fx + f.w - 6; rx += 22) {
+            c.fillRect(rx, fy + 7.5, 2, 2);
+          }
+        } else if (st.id === "obsidian") {
+          // Alt kenarda parlayan kızıl kor şeridi
+          c.fillStyle = "rgba(255,107,53,0.75)";
+          c.fillRect(fx + 6, fy + h - 2.2, f.w - 12, 1.8);
+        } else if (st.id === "marble") {
+          // Altın şerit süsü
+          c.fillStyle = "rgba(255,209,102,0.85)";
+          c.fillRect(fx + 2, fy + 5.5, f.w - 4, 1.6);
+        } else if (st.id === "ice" || st.id === "crystal") {
+          // Alt kenarda ince buz/kristal sarkıtları
+          c.fillStyle = st.top[2];
+          c.globalAlpha = 0.58;
+          const icicles = Math.min(4, Math.floor(f.w / 36));
+          for (let i = 0; i < icicles; i++) {
+            const ix = fx + 14 + ((f.n * 29 + i * 37) % Math.max(8, Math.floor(f.w - 28)));
+            const il = 3 + ((f.n + i) % 4);
+            c.beginPath();
+            c.moveTo(ix - 2.5, fy + h);
+            c.lineTo(ix, fy + h + il);
+            c.lineTo(ix + 2.5, fy + h);
+            c.closePath();
+            c.fill();
+          }
+          c.globalAlpha = 1;
         }
-        c.globalAlpha = 1;
       }
 
       if (f.safeContinue) {
@@ -407,12 +439,22 @@ export class Renderer {
         c.fillRect(fx, fy - 2, f.w, 2.5);
       }
 
+      // Her 15. katta yeni taban eşiği etiketi (50. katta büyük eşik korunur)
       if (f.n % 50 === 0) {
-        c.fillStyle = "rgba(255,179,71,.85)";
+        c.fillStyle = "rgba(255,179,71,.90)";
         c.fillRect(fx, fy - 2, f.w, 2);
         c.font = "700 11px 'Barlow Condensed', 'Arial Narrow', sans-serif";
         c.textAlign = "left";
-        c.fillText(f.n + ". KAT", fx + 2, fy - 7);
+        c.fillText(`${f.n}. KAT · ${floorStyleFor(f.n).name.toUpperCase()}`, fx + 2, fy - 7);
+      } else if (f.n > 0 && f.n % FLOOR_STYLE_STEP === 0) {
+        const st = floorStyleFor(f.n);
+        c.fillStyle = st.accent;
+        c.globalAlpha = 0.85;
+        c.fillRect(fx, fy - 1.5, f.w, 1.5);
+        c.font = "700 10px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+        c.textAlign = "left";
+        c.fillText(`${f.n}. KAT · ${st.name.toUpperCase()}`, fx + 2, fy - 6);
+        c.globalAlpha = 1;
       }
 
       // Blok üstündeki toplanabilir altın ve coin çizimi + zemin gölgesi

@@ -1,7 +1,7 @@
 import {
   H, GROUND_Y, MAX_SPEED,
   SCROLL_START_FLOOR, SCROLL_BASE, SCROLL_PER_STAGE, SCROLL_MAX, STAGE_SIZE,
-  COMBO_TIERS, themeFor,
+  COMBO_TIERS, themeFor, floorStyleFor,
 } from "./config.js";
 import { Player } from "./player.js";
 import { Tower, seedFromDate } from "./tower.js";
@@ -90,6 +90,7 @@ export class World {
     this.frames = 0;
     this.theme = themeFor(0);
     this.themeName = this.theme.name;
+    this.floorStyleId = floorStyleFor(0).id; // 15 katta bir değişen taban malzemesi
     this.tutorialBigJump = false;
     this.runId = `run-${++runSeq}-${Date.now()}`;
     this.comboCrystals = 0;  // bu oyunda biten combolardan biriken kristal
@@ -449,6 +450,12 @@ export class World {
         this.on.newRecord?.(this.maxFloor);
       }
 
+      const st = floorStyleFor(this.maxFloor);
+      if (st.id !== this.floorStyleId) {
+        this.floorStyleId = st.id;
+        this.popups.add(st.name.toUpperCase() + " TABANI", st.accent, false);
+      }
+
       const th = themeFor(this.maxFloor);
       if (th.name !== this.themeName) {
         this.themeName = th.name;
@@ -459,7 +466,7 @@ export class World {
       }
     }
 
-    this.on.land?.(landPower);
+    this.on.land?.(landPower, floorStyleFor(floor.n).id);
   }
 
   decay() {

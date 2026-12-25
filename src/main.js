@@ -137,8 +137,8 @@ const world = new World({
     audio.sfxJump(power);
     platform.haptic.jump();
   },
-  land(power) {
-    audio.sfxLand(power);
+  land(power, material) {
+    audio.sfxLand(power, material);
     platform.haptic.land();
   },
   wall(power, chain) {

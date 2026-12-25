@@ -90,6 +90,25 @@ export function themeFor(floor) {
   return t;
 }
 
+// --- 15 katta bir değişen platform taban malzemeleri (ilk taban Kaya, sonra Ahşap, Buz...) ---
+export const FLOOR_STYLE_STEP = 15;
+
+export const FLOOR_STYLES = [
+  { id: "stone",    name: "Kaya",     body: "#3a4c5e", top: ["#d4e4f0", "#95aec2", "#5d7488"], accent: "#dcebf5" },
+  { id: "wood",     name: "Ahşap",    body: "#5c3a21", top: ["#c99660", "#9e6939", "#724722"], accent: "#f0d3b0" },
+  { id: "ice",      name: "Buz",      body: "#24506d", top: ["#cdf2fa", "#a8e5f0", "#5fc8de"], accent: "#a8e5f0" },
+  { id: "crystal",  name: "Kristal",  body: "#3d2e6d", top: ["#eedfff", "#b9aefc", "#7d6ae0"], accent: "#d4c7ff" },
+  { id: "steel",    name: "Çelik",    body: "#33414f", top: ["#c2d1de", "#8498ab", "#4d6073"], accent: "#9be0f0" },
+  { id: "obsidian", name: "Obsidyen", body: "#1d1624", top: ["#4d3a54", "#312338", "#1a1320"], accent: "#ff7b47" },
+  { id: "marble",   name: "Mermer",   body: "#7a8494", top: ["#ffffff", "#e6edf4", "#bcc8d6"], accent: "#ffd166" },
+];
+
+export function floorStyleFor(floorN) {
+  const n = Math.max(0, Math.floor(Number(floorN) || 0));
+  const idx = Math.floor(n / FLOOR_STYLE_STEP) % FLOOR_STYLES.length;
+  return FLOOR_STYLES[idx];
+}
+
 // --- renk paleti (tema dışı sabit UI renkleri) ---
 export const COLOR = {
   text: "#dbeef7",
