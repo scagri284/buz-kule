@@ -803,91 +803,131 @@ export class Renderer {
   }
 
   /**
-   * Alttan gelen soğuk uçurum gölgesi ve hafif buz sisi.
-   * İlk 10 katta (ekran kaymadan önce) sahneyi kirletmez; yalnızca kule kaymaya
-   * başladığında yumuşak, şık bir derinlik sisi ve ince alt tehlike parlaklığı çizer.
+   * Alttan yükselen yumuşak, belirgin buz sisi bulutları.
+   * İlk 10 katta alçak ve sakin durur; ekran kaymaya başladığında hızla birlikte
+   * kabaran, katmanlı ve doğal görünümlü soğuk sis kütlesine dönüşür.
    */
   dangerBand(scrollSpeed = 0, stormPushTimer = 0) {
-    const active = scrollSpeed > 0.05;
-    const pushed = stormPushTimer > 0;
-    if (!active && !pushed) return;
-
     const c = this.ctx;
     const now = performance.now() / 1000;
-    // Kayma hızına göre yumuşakça belirginleşen sis yoğunluğu (0..1)
-    const intensity = pushed ? 0.32 : Math.min(1, 0.38 + scrollSpeed * 0.32);
-    const bandH = pushed ? 42 : Math.round(54 + intensity * 34);
+    const active = scrollSpeed > 0.05;
+    const pushed = stormPushTimer > 0;
+
+    // Yoğunluk ve yükseklik: başta ince zemin sisi, 10+ katta belirgin yükselen sis
+    const intensity = pushed ? 0.55 : active ? Math.min(1, 0.68 + scrollSpeed * 0.25) : 0.36;
+    const bandH = pushed ? 48 : active ? Math.round(78 + intensity * 30) : 34;
     const topY = H - bandH;
 
     c.save();
+    // Sis bulutları duvarların üstüne taşmasın, kule içinde temizce aksın
+    c.beginPath();
+    c.rect(WALL, topY - 40, W - WALL * 2, bandH + 40);
+    c.clip();
 
-    // 1) Yumuşak derin uçurum gölgesi (şerit değil, sahneye doğal eriyen geçiş)
-    const abyss = c.createLinearGradient(0, topY, 0, H);
+    // 1) Derinlik kontrastı: sisin arkasında yumuşak koyu uçurum gölgesi
+    const abyss = c.createLinearGradient(0, topY - 18, 0, H);
     if (pushed) {
-      abyss.addColorStop(0, "rgba(255,165,65,0)");
-      abyss.addColorStop(0.65, "rgba(42,22,8,0.34)");
-      abyss.addColorStop(1, "rgba(255,159,28,0.28)");
+      abyss.addColorStop(0, "rgba(0,0,0,0)");
+      abyss.addColorStop(0.55, "rgba(38,18,6,0.36)");
+      abyss.addColorStop(1, "rgba(65,30,10,0.68)");
     } else {
-      abyss.addColorStop(0, "rgba(4,12,22,0)");
-      abyss.addColorStop(0.55, `rgba(6,20,34,${(0.36 * intensity).toFixed(3)})`);
-      abyss.addColorStop(0.86, `rgba(10,36,54,${(0.68 * intensity).toFixed(3)})`);
-      abyss.addColorStop(1, `rgba(18,58,82,${(0.88 * intensity).toFixed(3)})`);
+      abyss.addColorStop(0, "rgba(2,10,18,0)");
+      abyss.addColorStop(0.5, `rgba(4,16,28,${(0.42 * intensity).toFixed(3)})`);
+      abyss.addColorStop(1, `rgba(6,24,40,${(0.76 * intensity).toFixed(3)})`);
     }
     c.fillStyle = abyss;
-    c.fillRect(WALL, topY, W - WALL * 2, bandH);
+    c.fillRect(WALL, topY - 18, W - WALL * 2, bandH + 18);
 
-    // 2) Katmanlı, yavaşça süzülen yumuşak buz sisi bulutları (çizgi/şerit yok)
+    // 2) Arka sis katmanı (geniş, yavaş süzülen soğuk mavi bulutlar)
+    const span = W - WALL * 2 + 160;
     for (let i = 0; i < 6; i++) {
-      const speed = i % 2 === 0 ? 18 : -14;
-      const span = W - WALL * 2 + 120;
-      const cx = WALL - 60 + (((i * 92 + now * speed) % span) + span) % span;
-      const cy = H - 8 - (i % 3) * 10 + Math.sin(now * 1.4 + i) * 3;
-      const rx = 56 + (i % 3) * 22;
-      const ry = 20 + (i % 2) * 10;
+      const cx = WALL - 80 + (((i * 94 + now * 16) % span) + span) % span;
+      const cy = H - bandH * 0.42 - (i % 2) * 10 + Math.sin(now * 1.1 + i * 1.3) * 4;
+      const rx = 74 + (i % 3) * 20;
+      const ry = 30 + (i % 2) * 10;
 
-      const mist = c.createRadialGradient(cx, cy, 4, cx, cy, rx);
-      if (pushed) {
-        mist.addColorStop(0, "rgba(255,196,108,0.16)");
-        mist.addColorStop(1, "rgba(255,140,40,0)");
-      } else {
-        mist.addColorStop(0, `rgba(165,236,252,${(0.18 * intensity).toFixed(3)})`);
-        mist.addColorStop(0.55, `rgba(92,190,224,${(0.08 * intensity).toFixed(3)})`);
-        mist.addColorStop(1, "rgba(10,30,48,0)");
-      }
       c.save();
       c.translate(cx, cy);
       c.scale(1, ry / rx);
-      c.fillStyle = mist;
+      // Gradyan (0, 0) merkezli olmalı ki translate(cx, cy) sonrası tam bulutun ortasında kalsın
+      const backFog = c.createRadialGradient(0, 0, 4, 0, 0, rx);
+      if (pushed) {
+        backFog.addColorStop(0, "rgba(255,175,80,0.30)");
+        backFog.addColorStop(0.55, "rgba(210,115,40,0.14)");
+        backFog.addColorStop(1, "rgba(40,18,6,0)");
+      } else {
+        backFog.addColorStop(0, `rgba(110,208,240,${(0.36 * intensity).toFixed(3)})`);
+        backFog.addColorStop(0.55, `rgba(56,146,188,${(0.18 * intensity).toFixed(3)})`);
+        backFog.addColorStop(1, "rgba(6,24,40,0)");
+      }
+      c.fillStyle = backFog;
       c.beginPath();
       c.arc(0, 0, rx, 0, Math.PI * 2);
       c.fill();
       c.restore();
     }
 
-    // 3) Alt kenarda ince ve zarif tehlike/sıcaklık ışığı
-    const rim = c.createLinearGradient(0, H - 10, 0, H);
+    // 3) Ön parlak sis bulutları (daha açık buz beyazı-turkuaz, ters yönde akış)
+    for (let i = 0; i < 7; i++) {
+      const cx = WALL - 80 + (((i * 78 - now * 24 + 40) % span) + span) % span;
+      const cy = H - 10 - (i % 3) * 10 + Math.cos(now * 1.6 + i) * 3;
+      const rx = 62 + (i % 3) * 16;
+      const ry = 24 + (i % 2) * 8;
+
+      c.save();
+      c.translate(cx, cy);
+      c.scale(1, ry / rx);
+      const frontFog = c.createRadialGradient(0, 0, 3, 0, 0, rx);
+      if (pushed) {
+        frontFog.addColorStop(0, "rgba(255,222,145,0.40)");
+        frontFog.addColorStop(0.5, "rgba(255,165,70,0.18)");
+        frontFog.addColorStop(1, "rgba(255,130,40,0)");
+      } else {
+        frontFog.addColorStop(0, `rgba(210,248,255,${(0.46 * intensity).toFixed(3)})`);
+        frontFog.addColorStop(0.5, `rgba(130,220,245,${(0.22 * intensity).toFixed(3)})`);
+        frontFog.addColorStop(1, "rgba(18,58,82,0)");
+      }
+      c.fillStyle = frontFog;
+      c.beginPath();
+      c.arc(0, 0, rx, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    // 4) Alt kenarda net buzlu parlama (ve aktifken hafif nabız atan tehlike ışıltısı)
+    const pulse = 0.78 + Math.sin(now * 4) * 0.22;
+    const rim = c.createLinearGradient(0, H - 16, 0, H);
     if (pushed) {
-      rim.addColorStop(0, "rgba(255,180,70,0)");
-      rim.addColorStop(1, "rgba(255,195,100,0.42)");
+      rim.addColorStop(0, "rgba(255,190,85,0)");
+      rim.addColorStop(1, "rgba(255,215,130,0.52)");
     } else {
-      const pulse = 0.72 + Math.sin(now * 4.5) * 0.28;
-      rim.addColorStop(0, "rgba(126,242,255,0)");
-      rim.addColorStop(0.55, `rgba(126,242,255,${(0.18 * intensity * pulse).toFixed(3)})`);
-      rim.addColorStop(1, `rgba(255,90,95,${(0.32 * intensity * pulse).toFixed(3)})`);
+      rim.addColorStop(0, "rgba(175,242,255,0)");
+      rim.addColorStop(0.55, `rgba(175,242,255,${(0.32 * intensity * pulse).toFixed(3)})`);
+      rim.addColorStop(
+        1,
+        active
+          ? `rgba(225,250,255,${(0.52 * intensity * pulse).toFixed(3)})`
+          : "rgba(175,242,255,0.28)"
+      );
     }
     c.fillStyle = rim;
-    c.fillRect(WALL, H - 10, W - WALL * 2, 10);
+    c.fillRect(WALL, H - 16, W - WALL * 2, 16);
 
-    // 4) Sisten yukarı süzülen çok hafif kar/kor tanecikleri
-    c.fillStyle = pushed ? "rgba(255,215,130,0.55)" : "rgba(215,248,255,0.42)";
-    for (let i = 0; i < 9; i++) {
-      const mx = WALL + 12 + (((i * 47 + Math.sin(now * 1.3 + i) * 14) % (W - WALL * 2 - 24)) + (W - WALL * 2 - 24)) % (W - WALL * 2 - 24);
-      const lift = ((now * (18 + (i % 3) * 8) + i * 19) % (bandH * 0.85));
+    // 5) Sisten yukarı yükselen belirgin don/kar tanecikleri
+    c.fillStyle = pushed ? "rgba(255,228,155,0.8)" : "rgba(232,252,255,0.75)";
+    const count = active ? 14 : 6;
+    const innerW = W - WALL * 2 - 20;
+    for (let i = 0; i < count; i++) {
+      const mx =
+        WALL +
+        10 +
+        (((i * 41 + Math.sin(now * 1.4 + i) * 16) % innerW) + innerW) % innerW;
+      const lift = (now * (20 + (i % 3) * 9) + i * 21) % (bandH * 0.92);
       const my = H - 4 - lift;
-      const alpha = Math.max(0, 1 - lift / (bandH * 0.85));
-      c.globalAlpha = alpha * 0.65;
+      const alpha = Math.max(0, 1 - lift / (bandH * 0.92));
+      c.globalAlpha = alpha * 0.8;
       c.beginPath();
-      c.arc(mx, my, 1.4 + (i % 2) * 0.6, 0, Math.PI * 2);
+      c.arc(mx, my, 1.5 + (i % 2) * 0.7, 0, Math.PI * 2);
       c.fill();
     }
 
