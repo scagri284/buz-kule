@@ -19,6 +19,7 @@ export const FRIC_GND = 0.905; // buz hissi: yerde bile kayıyorsun
 export const FRIC_AIR = 0.982; // havada neredeyse kontrol yok
 export const JUMP_BASE = 10.4;
 export const JUMP_SPEED = 0.8;
+export const JUMP_BUFFER_FRAMES = 6; // yere değmeden en fazla kaç kare önceki zıplama saklanır
 export const WALL_KEEP = 0.92; // duvardan sekerken korunan hız oranı
 export const MAX_FALL = 20;
 

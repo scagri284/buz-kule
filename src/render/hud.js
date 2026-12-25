@@ -64,27 +64,27 @@ export function drawHUD(ctx, world, best, hint = null) {
     c.fillText("MAKSİMUM", bx, by + 18);
   }
 
-  // --- aktif combo ---
+  // --- tema adı: üst ortadaki duraklat düğmesinin altında rahat boşlukla kalır ---
+  c.textAlign = "center";
+  c.fillStyle = "rgba(168,229,240,.65)";
+  c.font = `600 11px ${FONT}`;
+  c.fillText(world.themeName.toUpperCase(), W / 2, 70);
+
+  // --- aktif combo: bölge adının altında, düğmeyle çakışmadan gösterilir ---
   if (world.combo.active) {
     const col = world.combo.color;
     c.textAlign = "center";
     c.fillStyle = col;
-    c.font = `700 30px ${FONT}`;
-    c.fillText(world.combo.floors + " KAT", W / 2, 44);
+    c.font = `700 28px ${FONT}`;
+    c.fillText(world.combo.floors + " KAT", W / 2, 104);
 
-    const cw = 120;
+    const cw = 116;
     const cx = W / 2 - cw / 2;
     c.fillStyle = "rgba(255,255,255,.12)";
-    roundRect(c, cx, 52, cw, 4, 2);
+    roundRect(c, cx, 111, cw, 4, 2);
     c.fill();
     c.fillStyle = col;
-    roundRect(c, cx, 52, cw * (world.combo.timer / COMBO_WINDOW), 4, 2);
+    roundRect(c, cx, 111, cw * (world.combo.timer / COMBO_WINDOW), 4, 2);
     c.fill();
   }
-
-  // --- tema adı (hangi bölgedesin) ---
-  c.textAlign = "center";
-  c.fillStyle = "rgba(111,139,160,.5)";
-  c.font = `600 10px ${FONT}`;
-  c.fillText(world.themeName.toUpperCase(), W / 2, 16);
 }

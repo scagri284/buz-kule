@@ -29,6 +29,11 @@ const DEFAULTS = {
   character: "harun",
   achievements: [], // kazanılan başarım id'leri
   tutorialDone: false,
+  // Gerçek parayla satın alınan kalıcı haklar (ilerleme sıfırlanınca silinmez)
+  purchases: {
+    products: [],  // satın alınan ürün id'leri
+    cosmetics: [], // gerçek parayla açılan kozmetik id'leri
+  },
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -83,6 +88,20 @@ export function setSetting(key, value) {
 
 export const character = () => cache.character;
 export const achievements = () => cache.achievements;
+export const purchases = () => cache.purchases;
+
+/** Gerçek parayla alınan ürünü ve açtığı kozmetikleri kalıcı olarak kaydeder. */
+export function recordRealMoneyPurchase(productId, cosmeticIds = []) {
+  if (productId && !cache.purchases.products.includes(productId)) {
+    cache.purchases.products.push(productId);
+  }
+  for (const id of cosmeticIds) {
+    if (!cache.purchases.cosmetics.includes(id)) {
+      cache.purchases.cosmetics.push(id);
+    }
+  }
+  save();
+}
 
 export function setCharacter(id) {
   cache.character = id;
@@ -124,6 +143,9 @@ export function recordRun({ floor, score, combo, jumps, wallBounces = 0 }) {
 }
 
 export function resetAll() {
+  // Gerçek parayla alınanlar her zaman korunur, yalnızca oyun ilerlemesi sıfırlanır
+  const preservedPurchases = structuredClone(cache.purchases);
   cache = structuredClone(DEFAULTS);
+  cache.purchases = preservedPurchases;
   save();
 }

@@ -9,7 +9,7 @@
  * oynanabilen bir uygulama "yeniden paketlenmiş web sitesi" değildir.
  */
 
-const VERSION = "buzkule-v0.3.0";
+const VERSION = "buzkule-v0.5.0";
 const CORE = "./";
 
 self.addEventListener("install", (e) => {

@@ -18,15 +18,23 @@ function veil(c, alpha = 0.84) {
   c.fillRect(0, 0, W, H);
 }
 
-function button(c, regions, { x, y, w, h, label, action, accent = false, small = false }) {
-  c.fillStyle = accent ? "rgba(255,179,71,.16)" : "rgba(168,229,240,.10)";
+function button(c, regions, { x, y, w, h, label, action, accent = false, danger = false, small = false }) {
+  c.fillStyle = danger
+    ? "rgba(255,90,95,.20)"
+    : accent
+      ? "rgba(255,179,71,.16)"
+      : "rgba(168,229,240,.10)";
   roundRect(c, x, y, w, h, 10);
   c.fill();
-  c.strokeStyle = accent ? "rgba(255,179,71,.55)" : "rgba(168,229,240,.30)";
+  c.strokeStyle = danger
+    ? "rgba(255,90,95,.65)"
+    : accent
+      ? "rgba(255,179,71,.55)"
+      : "rgba(168,229,240,.30)";
   c.lineWidth = 1.5;
   c.stroke();
 
-  c.fillStyle = accent ? COLOR.gold : COLOR.ice;
+  c.fillStyle = danger ? COLOR.danger : accent ? COLOR.gold : COLOR.ice;
   c.font = `${small ? 11 : 13}px ${DISPLAY}`;
   c.textAlign = "center";
   c.textBaseline = "middle";
@@ -359,7 +367,7 @@ function wrapText(c, text, x, y, maxW, lineH, maxLines) {
 
 /* ================= AYARLAR ================= */
 
-export function drawSettings(c, { settings }) {
+export function drawSettings(c, { settings, confirmWipe = false, notice = "" }) {
   const regions = [];
   veil(c, 0.9);
 
@@ -372,14 +380,55 @@ export function drawSettings(c, { settings }) {
   const w = W - 96;
   let y = H * 0.28;
 
-  toggle(c, regions, { x, y, w, label: "Ses efektleri", on: settings.sound, action: "toggle:sound" });
-  y += 44;
-  toggle(c, regions, { x, y, w, label: "Müzik", on: settings.music, action: "toggle:music" });
-  y += 44;
-  toggle(c, regions, { x, y, w, label: "Titreşim", on: settings.haptics, action: "toggle:haptics" });
+  // Onay kutusu açıkken arka plandaki düğmeler tıklanamasın
+  const targetRegions = confirmWipe ? [] : regions;
 
-  button(c, regions, { x: W / 2 - 95, y: H * 0.66, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
-  button(c, regions, { x: W / 2 - 95, y: H * 0.66 + 52, w: 190, h: 34, label: "İLERLEMEYİ SIFIRLA", action: "wipe", small: true });
+  toggle(c, targetRegions, { x, y, w, label: "Ses efektleri", on: settings.sound, action: "toggle:sound" });
+  y += 44;
+  toggle(c, targetRegions, { x, y, w, label: "Müzik", on: settings.music, action: "toggle:music" });
+  y += 44;
+  toggle(c, targetRegions, { x, y, w, label: "Titreşim", on: settings.haptics, action: "toggle:haptics" });
+
+  if (notice && !confirmWipe) {
+    c.textAlign = "center";
+    c.fillStyle = COLOR.goldHot;
+    c.font = `600 13px ${FONT}`;
+    c.fillText(notice, W / 2, H * 0.61);
+  }
+
+  button(c, targetRegions, { x: W / 2 - 95, y: H * 0.66, w: 190, h: 42, label: "GERİ", action: "menu", accent: true });
+  button(c, targetRegions, { x: W / 2 - 95, y: H * 0.66 + 52, w: 190, h: 34, label: "İLERLEMEYİ SIFIRLA", action: "wipe-ask", small: true });
+
+  // Sıfırlama onay penceresi
+  if (confirmWipe) {
+    veil(c, 0.72);
+    const bx = 34;
+    const bw = W - 68;
+    const bh = 210;
+    const by = H * 0.34;
+
+    c.fillStyle = "#0b1a2a";
+    roundRect(c, bx, by, bw, bh, 14);
+    c.fill();
+    c.strokeStyle = "rgba(255,90,95,.55)";
+    c.lineWidth = 2;
+    c.stroke();
+
+    c.textAlign = "center";
+    c.fillStyle = COLOR.danger;
+    c.font = `17px ${DISPLAY}`;
+    c.fillText("EMİN MİSİN?", W / 2, by + 38);
+
+    c.fillStyle = COLOR.text;
+    c.font = `600 14px ${FONT}`;
+    c.fillText("Rekor, skorlar ve başarımlar silinir.", W / 2, by + 74);
+    c.fillStyle = COLOR.ice;
+    c.font = `600 13px ${FONT}`;
+    c.fillText("Gerçek parayla alınanlar korunur.", W / 2, by + 98);
+
+    button(c, regions, { x: bx + 16, y: by + 136, w: (bw - 44) / 2, h: 42, label: "VAZGEÇ", action: "wipe-cancel", small: true });
+    button(c, regions, { x: bx + 28 + (bw - 44) / 2, y: by + 136, w: (bw - 44) / 2, h: 42, label: "SIFIRLA", action: "wipe-confirm", danger: true, small: true });
+  }
 
   return regions;
 }

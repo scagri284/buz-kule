@@ -21,6 +21,7 @@ store.load();
 const canvas = document.getElementById("game");
 const renderer = new Renderer(canvas);
 const pad = document.getElementById("pad");
+const pauseBtn = document.getElementById("btn-pause");
 
 if (isTouch) document.body.classList.add("touch");
 
@@ -32,6 +33,8 @@ let audioReady = false;
 let shareState = null;
 let lastUnlocks = [];
 let lastRunResult = null;
+let confirmWipe = false;    // ayarlarda sıfırlama onayı açık mı
+let settingsNotice = "";    // ayarlar ekranında kısa bilgi metni
 
 function unlockAudio() {
   if (audioReady) return;
@@ -158,6 +161,8 @@ function doAction(action) {
   }
   if (action === "settings") {
     screen = "settings";
+    confirmWipe = false;
+    settingsNotice = "";
     return;
   }
   if (action === "scores") {
@@ -182,10 +187,22 @@ function doAction(action) {
     world.setCharacter(getCharacter(id));
     return;
   }
-  if (action === "wipe") {
+  if (action === "wipe-ask") {
+    confirmWipe = true;
+    settingsNotice = "";
+    return;
+  }
+  if (action === "wipe-cancel") {
+    confirmWipe = false;
+    return;
+  }
+  if (action === "wipe-confirm") {
     store.resetAll();
+    confirmWipe = false;
+    settingsNotice = "İlerleme sıfırlandı (gerçek para alımları korundu)";
     audio.setEnabled("sound", store.settings().sound);
     audio.setEnabled("music", store.settings().music);
+    platform.setHaptics(store.settings().haptics);
     return;
   }
   if (action.startsWith("toggle:")) {
@@ -298,7 +315,7 @@ function render(alpha) {
   const st = store.stats();
 
   if (screen === "settings") {
-    regions = drawSettings(c, { settings: store.settings() });
+    regions = drawSettings(c, { settings: store.settings(), confirmWipe, notice: settingsNotice });
   } else if (screen === "scores") {
     regions = drawScores(c, { scores: store.scores(), stats: st });
   } else if (screen === "characters") {
@@ -325,7 +342,13 @@ function render(alpha) {
   }
 
   renderer.end();
-  pad.style.visibility = screen === "game" && world.state === STATE.PLAY ? "visible" : "hidden";
+  const inPlay = screen === "game" && world.state === STATE.PLAY;
+  pad.style.visibility = inPlay ? "visible" : "hidden";
+  // Duraklat düğmesi yalnızca oyun aktifken veya duraklatılmışken görünür
+  if (pauseBtn) {
+    const showPause = screen === "game" && (world.state === STATE.PLAY || world.state === STATE.PAUSED);
+    pauseBtn.style.visibility = showPause ? "visible" : "hidden";
+  }
 }
 
 const loop = createLoop({
@@ -370,11 +393,26 @@ else go();
 
 /* ---------- çevrimdışı ---------- */
 
-// Oyunun açılışını bloklamasın diye load sonrasına bırakılıyor.
+// Geliştirme sunucusunda (http://localhost) eski önbellek değişiklikleri gizlemesin;
+// yayın ortamında çevrimdışı çalışma için service worker kaydolur.
+const isLocalDev =
+  (typeof import.meta !== "undefined" && import.meta.env?.DEV) ||
+  (location.protocol === "http:" &&
+    (location.hostname === "localhost" || location.hostname === "127.0.0.1"));
+
 if ("serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {
-      /* dosya yoksa veya kapsam dışıysa oyun yine çalışır */
-    });
+    if (isLocalDev) {
+      navigator.serviceWorker.getRegistrations?.().then((regs) => {
+        for (const r of regs) r.unregister();
+      });
+      caches?.keys?.().then((keys) => {
+        for (const k of keys) caches.delete(k);
+      });
+    } else {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        /* dosya yoksa veya kapsam dışıysa oyun yine çalışır */
+      });
+    }
   });
 }

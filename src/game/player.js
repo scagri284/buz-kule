@@ -1,6 +1,6 @@
 import {
   W, WALL, GROUND_Y, GRAV, ACCEL, MAX_SPEED, FRIC_GND, FRIC_AIR,
-  JUMP_BASE, JUMP_SPEED, WALL_KEEP, MAX_FALL,
+  JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, WALL_KEEP, MAX_FALL,
 } from "./config.js";
 
 /**
@@ -63,6 +63,7 @@ export class Player {
     this.jumpCount = 0;
     this.wallBounces = 0;
     this.maxJumpPower = 0;
+    this.jumpBuffer = 0; // yere inmeden önce basılan zıplama için kalan kare sayısı
   }
 
   /** 0..1 — yerde ulaşılabilir azami hıza oranla. Gösterge ve efekt şiddeti. */
@@ -89,8 +90,13 @@ export class Player {
     if (Math.abs(this.vx) < 0.06) this.vx = 0;
     if (this.vx !== 0) this.face = this.vx > 0 ? 1 : -1;
 
-    // --- zıplama: hız yüksekliğe dönüşür ---
-    if (input.jumpEdge && this.onGround) {
+    // --- zıplama toleransı: yere inmeden en fazla 6 kare önce basışı sakla ---
+    if (input.jumpEdge) {
+      this.jumpBuffer = JUMP_BUFFER_FRAMES;
+    }
+
+    // --- zıplama: hız yüksekliğe dönüşür (tek basış tek zıplama yapar) ---
+    if (this.jumpBuffer > 0 && this.onGround) {
       const power = this.power;
       if (power > this.maxJumpPower) this.maxJumpPower = power;
       this.vy = -(JUMP_BASE + Math.abs(this.vx) * JUMP_SPEED) * this.mods.jump;
@@ -98,6 +104,7 @@ export class Player {
       this.jumpFrom = this.lastFloor;
       this.squash = 0.72;
       this.jumpCount++;
+      this.jumpBuffer = 0; // kullanıldığı anda temizle ki ikinci kez zıplamasın
       events.jumped = power;
     }
 
@@ -136,16 +143,22 @@ export class Player {
     if (this.vy >= 0) {
       const f = tower.collide(this.x, this.y, prevBottom, half, this.h / 2);
       if (f) {
+        const impactVy = this.vy; // iniş hızını sıfırlamadan önce sakla
         this.y = f.y - this.h / 2;
         this.vy = 0;
         this.onGround = true;
         this.squash = 1.35;
         if (f.n !== this.lastFloor || f.n === 0) {
           events.landedOn = f;
-          events.landPower = Math.min(Math.abs(this.vy) / 12 + 0.2, 1);
+          events.landPower = Math.min(Math.abs(impactVy) / 12 + 0.2, 1);
         }
         this.lastFloor = f.n;
       }
+    }
+
+    // Havada kalınan her karede zıplama toleransını bir azalt
+    if (!input.jumpEdge && !this.onGround && this.jumpBuffer > 0) {
+      this.jumpBuffer--;
     }
 
     // --- görsel yumuşatma ---

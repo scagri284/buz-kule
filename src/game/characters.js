@@ -52,7 +52,7 @@ export const CHARACTERS = [
     tag: "Uçarı",
     desc: "En güçlü zıplama. Karşılığında kontrolü en zor karakter.",
     unlock: { type: "floor", value: 100 },
-    mods: { accel: 1.1, maxSpeed: 1.12, jump: 1.15, gndFriction: 1.05, airFriction: 1.004 },
+    mods: { accel: 1.1, maxSpeed: 1.12, jump: 1.12, gndFriction: 1.02, airFriction: 1.004 },
     look: { body: "#ff6b35", skin: "#f5c9a0", hat: "#ffd700", hatStyle: "crown" },
   },
 ];

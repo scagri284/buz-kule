@@ -71,17 +71,19 @@
 
   #btn-pause{
     position:absolute;
-    top:calc(10px + env(safe-area-inset-top,0px));
+    top:calc(1.5% + env(safe-area-inset-top,0px));
     left:50%;transform:translateX(-50%);
-    width:34px;height:34px;
+    width:8.5%;min-width:26px;max-width:38px;
+    aspect-ratio:1/1;
     display:grid;place-items:center;
     border-radius:9px;
     border:1px solid rgba(168,229,240,.22);
     background:rgba(11,26,42,.5);
     color:var(--ice);
-    font-size:13px;line-height:1;
+    font-size:clamp(11px,1.8vh,14px);line-height:1;
     cursor:pointer;
     pointer-events:auto;
+    visibility:hidden;
   }
   #btn-pause:focus-visible,.btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 

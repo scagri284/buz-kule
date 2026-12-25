@@ -7,7 +7,8 @@ import { Combo } from "../src/game/combo.js";
 import { World, STATE } from "../src/game/world.js";
 import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
 import { updateStreak, evaluate } from "../src/game/achievements.js";
-import { GAP, MAX_SPEED, W, WALL } from "../src/game/config.js";
+import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES } from "../src/game/config.js";
+import * as store from "../src/core/storage.js";
 
 /**
  * Oyun mantığı tarayıcıdan bağımsız olduğu için doğrudan node ile
@@ -391,4 +392,117 @@ test("duraklatma fiziği dondurur", () => {
 
   world.unpause();
   assert.equal(world.state, STATE.PLAY);
+});
+
+/* ---------- Aşama 1: oyun hissi ve denge ---------- */
+
+test("zıplama toleransı: 6 kare önce basılan zıplama inince çalışır, 7 kare önce basılan çalışmaz", () => {
+  const tower = new Tower();
+
+  // 6 kare havada kalıp 6. kare sonunda yere değen düşüş kurulumu
+  const makeFallingPlayer = () => {
+    const p = new Player();
+    p.setCharacter(null);
+    p.onGround = false;
+    p.vy = 2;
+    return p;
+  };
+
+  // Tam olarak N kare sonra zemine inecek başlangıç y'si hesapla
+  const yForFrames = (n) => {
+    let vy = 2;
+    let dy = 0;
+    for (let i = 0; i < n; i++) {
+      vy += 0.62;
+      dy += vy;
+    }
+    return GROUND_Y - 15 - dy + 1; // n. karede zemini 1px geçip inmiş olur
+  };
+
+  // 6 kare önce basış (0. karede basılır, 6. karede iner, 7. karede zıplar)
+  const pOk = makeFallingPlayer();
+  pOk.y = yForFrames(JUMP_BUFFER_FRAMES + 1);
+  let jumpedOk = false;
+  for (let i = 0; i < JUMP_BUFFER_FRAMES + 3; i++) {
+    const e = ev();
+    pOk.update({ ...noInput, jumpEdge: i === 0 }, tower, e);
+    if (e.jumped !== null) jumpedOk = true;
+  }
+  assert.equal(jumpedOk, true, "6 kare önceki zıplama inince çalışmalı");
+
+  // 7 kare önce basış (süre dolmuş olmalı)
+  const pLate = makeFallingPlayer();
+  pLate.y = yForFrames(JUMP_BUFFER_FRAMES + 2);
+  let jumpedLate = false;
+  for (let i = 0; i < JUMP_BUFFER_FRAMES + 4; i++) {
+    const e = ev();
+    pLate.update({ ...noInput, jumpEdge: i === 0 }, tower, e);
+    if (e.jumped !== null) jumpedLate = true;
+  }
+  assert.equal(jumpedLate, false, "7 kare önceki zıplama süresi dolduğu için çalışmamalı");
+});
+
+test("tek basış tek zıplama yapar", () => {
+  const tower = new Tower();
+  const p = new Player();
+  p.setCharacter(null);
+
+  // İlk karede zıpla, sonraki 80 kare boyunca tuş basılı kalsın ama yeni basış olmasın
+  let jumps = 0;
+  for (let i = 0; i < 80; i++) {
+    const e = ev();
+    p.update({ ...noInput, jump: true, jumpEdge: i === 0 }, tower, e);
+    if (e.jumped !== null) jumps++;
+  }
+  assert.equal(jumps, 1, "tek basış yalnızca tek zıplama tetiklemeli");
+});
+
+test("landPower iniş hızına göre değişir", () => {
+  const tower = new Tower();
+
+  // Yavaş düşüş
+  const soft = new Player();
+  soft.setCharacter(null);
+  soft.onGround = false;
+  soft.y = GROUND_Y - soft.h / 2 - 2;
+  soft.vy = 1;
+  const eSoft = ev();
+  soft.update(noInput, tower, eSoft);
+
+  // Hızlı düşüş
+  const hard = new Player();
+  hard.setCharacter(null);
+  hard.onGround = false;
+  hard.y = GROUND_Y - hard.h / 2 - 8;
+  hard.vy = 11;
+  const eHard = ev();
+  hard.update(noInput, tower, eHard);
+
+  assert.ok(eSoft.landedOn && eHard.landedOn, "ikisi de zemine inmeli");
+  assert.ok(eHard.landPower > eSoft.landPower + 0.4, `hızlı iniş daha güçlü olmalı: ${eHard.landPower} vs ${eSoft.landPower}`);
+  assert.ok(eHard.landPower > 0.9, `yüksek düşüşte landPower yüksek olmalı: ${eHard.landPower}`);
+});
+
+test("Kor'un denge çarpanları güncel", () => {
+  const kor = getCharacter("kor");
+  assert.deepEqual(kor.mods, {
+    accel: 1.1,
+    maxSpeed: 1.12,
+    jump: 1.12,
+    gndFriction: 1.02,
+    airFriction: 1.004,
+  });
+});
+
+test("ilerlemeyi sıfırlama gerçek parayla alınanları silmez", () => {
+  store.resetAll();
+  store.recordRun({ floor: 42, score: 1200, combo: 8, jumps: 20, wallBounces: 5 });
+  store.recordRealMoneyPurchase("baslangic-paketi", ["altin-kasif"]);
+
+  store.resetAll();
+
+  assert.equal(store.stats().bestFloor, 0, "rekor sıfırlanmalı");
+  assert.equal(store.scores().length, 0, "skorlar sıfırlanmalı");
+  assert.deepEqual(store.purchases().products, ["baslangic-paketi"], "gerçek parayla alınan ürün korunmalı");
+  assert.deepEqual(store.purchases().cosmetics, ["altin-kasif"], "gerçek parayla açılan kozmetik korunmalı");
 });
