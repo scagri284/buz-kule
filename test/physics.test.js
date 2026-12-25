@@ -1325,18 +1325,59 @@ test("havada ZIPLA ile Buz Atılımı yapılır ve havada altın alınca yenilen
   assert.equal(world.player.onGround, false);
   assert.equal(world.player.dashReady, true);
 
-  // Havada tekrar ZIPLA → Buz Atılımı tetiklenir ve hak harcanır
+  // Havada tekrar ZIPLA → yatay Buz Atılımı tetiklenir ve hak harcanır
   world.input.jumpEdge = true;
   world.update();
   world.input.jumpEdge = false;
   assert.equal(world.player.dashReady, false, "atılım tek kullanımlık olmalı");
-  assert.ok(world.player.vy < -5, `atılım yukarı itmeli: ${world.player.vy}`);
+  assert.ok(Math.abs(world.player.vx) >= 7.5, `atılım yatay hız kazandırmalı: ${world.player.vx}`);
 
   // Havada bir altına dokun → atılım hakkı anında yenilenir
   const f = world.tower.floors[2];
   f.pickup = { type: "gold", x: world.player.x, y: world.player.y, r: 10, collected: false, phase: 0 };
   world.update();
   assert.equal(world.player.dashReady, true, "havada altın toplamak atılımı yenilemeli");
+});
+
+test("bloktan yürüyerek düşünce veya aşağı inerken havada yukarı çıkılamaz", () => {
+  const tower = new Tower();
+  const f1 = tower.floors[1];
+  f1.x = 120;
+  f1.w = 80;
+  f1.kind = "normal";
+
+  // 1) Bloktan yürüyerek düş (zıplamadan) → coyote bittikten sonra ZIPLA yukarı çıkarmamalı
+  const p = new Player();
+  p.setCharacter(null);
+  p.x = f1.x + f1.w + 14; // bloğun tamamen dışında
+  p.y = f1.y - p.h / 2;
+  p.onGround = true;
+  p.groundFloor = f1;
+  p.vy = 0;
+  for (let i = 0; i < 8; i++) p.update(noInput, tower, ev());
+  assert.equal(p.onGround, false);
+  assert.ok(p.vy > 2, "aşağı düşüyor olmalı");
+
+  const eFall = ev();
+  p.update({ ...noInput, jumpEdge: true }, tower, eFall);
+  assert.equal(eFall.jumped, null, "bloktan düşünce zıplanamamalı");
+  assert.equal(eFall.dashed, undefined, "bloktan düşünce atılım da yapılmamalı");
+  assert.ok(p.vy > 2, `düşerken yukarı çıkılamamalı: vy=${p.vy}`);
+
+  // 2) Zıplayıp tepeyi geçtikten sonra aşağı düşerken de ZIPLA yukarı çıkarmamalı
+  p.reset();
+  p.setCharacter(null);
+  p.onGround = false;
+  p.jumpedThisAir = true;
+  p.dashReady = true;
+  p.airFrames = 14;
+  p.coyote = 0;
+  p.y = GROUND_Y - 180;
+  p.vy = 5; // hızlıca aşağı düşüyor
+  const eDrop = ev();
+  p.update({ ...noInput, jumpEdge: true }, tower, eDrop);
+  assert.equal(eDrop.dashed, undefined, "aşağı düşerken atılım ile yukarı çıkılamamalı");
+  assert.ok(p.vy > 5, `düşüş hızı kesilip yukarı çıkmamalı: vy=${p.vy}`);
 });
 
 test("Sıcak Fener çığı durdurur ve Dikey Rüzgâr Sütunu oyuncuyu yukarı taşır", () => {

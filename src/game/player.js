@@ -3,7 +3,7 @@ import {
   MAX_SPEED, FRIC_GND, FRIC_AIR,
   JUMP_BASE, JUMP_SPEED, JUMP_BUFFER_FRAMES, COYOTE_FRAMES,
   DROP_SPEED, DROP_BOOST_WINDOW, DROP_JUMP_BONUS, SPECIAL_FLOORS,
-  DASH_MIN_AIR_FRAMES, DASH_VX, DASH_VY, UPDRAFT_LIFT, UPDRAFT_MAX_VY,
+  DASH_MIN_AIR_FRAMES, DASH_VX, DASH_VY, DASH_MAX_VY, UPDRAFT_LIFT, UPDRAFT_MAX_VY,
   WALL_KEEP, WALL_CHAIN_WINDOW, WALL_OVERDRIVE_KEEP, MAX_FALL,
 } from "./config.js";
 
@@ -77,7 +77,8 @@ export class Player {
     this.spinAngle = 0;      // yüksek zıplama / yaylı fırlatmada 360° takla açısı (radyan)
     this.spinSpeed = 0;      // takla dönüş hızı
     this.airFrames = 0;      // havada geçirilen kare sayısı
-    this.dashReady = true;   // havada ZIPLA ile tek kullanımlık Buz Atılımı hazır mı
+    this.jumpedThisAir = false; // bu havalanma gerçek zıplamayla mı başladı (düşerek değil)
+    this.dashReady = true;   // havada ZIPLA ile tek kullanımlık yatay Buz Atılımı hazır mı
     this.dashGlow = 0;       // atılım sonrası kısa parlama sayacı
     this.inWind = false;     // şu an dikey rüzgâr sütunu içinde mi
   }
@@ -140,6 +141,7 @@ export class Player {
       this.groundFloor = null;
       this.diving = false;
       this.airFrames = 0;
+      this.jumpedThisAir = true;
       this.coyote = 0;     // zıplama yapılınca kenar hakkı hemen biter (çift zıplama yok)
       this.jumpFrom = this.lastFloor;
       this.squash = 0.72;
@@ -159,24 +161,26 @@ export class Player {
       }
       events.jumped = power;
     } else if (
-      // Havada aynı ZIPLA tuşuna ikinci basış = Buz Atılımı (ekstra tuş yok!)
-      // Yere çok yakın düşerken zıplama toleransını bozmamak için zemin mesafesi kontrol edilir.
+      // Havada aynı ZIPLA tuşuna ikinci basış = yatay Buz Atılımı (ekstra tuş yok!)
+      // Yalnızca gerçek bir zıplamanın yükseliş/tepe anında çalışır; bloktan düşünce
+      // veya aşağı düşerken asla yukarı çıkarmaz.
       input.jumpEdge &&
       !this.onGround &&
       this.coyote === 0 &&
+      this.jumpedThisAir &&
       this.dashReady &&
       this.airFrames >= DASH_MIN_AIR_FRAMES &&
-      !(this.vy > 0 && tower.distanceBelow(this.x, this.y + this.h / 2, this.w / 2) < 42)
+      this.vy <= DASH_MAX_VY
     ) {
       const dashDir = dir !== 0 ? dir : this.face;
       this.face = dashDir;
       this.vx = dashDir * Math.min(this.maxSpeed, Math.max(Math.abs(this.vx) * 1.15, DASH_VX));
-      this.vy = -DASH_VY * this.mods.jump;
+      this.vy = Math.min(this.vy, -DASH_VY);
       this.diving = false;
       this.dashReady = false;
       this.dashGlow = 18;
       this.jumpBuffer = 0;
-      this.squash = 0.66;
+      this.squash = 0.72;
       this.spinAngle = 0.01;
       this.spinSpeed = (Math.PI * 2) / 18;
       events.dashed = true;
@@ -281,6 +285,7 @@ export class Player {
           this.groundFloor = null;
           this.coyote = 0;
           this.jumpBuffer = 0;
+          this.jumpedThisAir = true;
           this.dashReady = true;
           this.airFrames = 0;
           this.jumpFrom = f.n;
@@ -294,6 +299,7 @@ export class Player {
           this.onGround = true;
           this.groundFloor = f;
           this.coyote = COYOTE_FRAMES;
+          this.jumpedThisAir = false;
           this.dashReady = true;
           this.airFrames = 0;
           this.spinAngle = 0;

@@ -1,4 +1,4 @@
-import { W, WALL, COMBO_WINDOW, COLOR } from "../game/config.js";
+import { W, WALL, COMBO_WINDOW, DASH_MAX_VY, COLOR } from "../game/config.js";
 import { roundRect } from "./renderer.js";
 
 const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif";
@@ -71,8 +71,9 @@ export function drawHUD(ctx, world, best, hint = null) {
     c.fillText("MAKSİMUM", bx, by + 18);
   }
 
-  // Havada Buz Atılımı (Ice Dash) hazır göstergesi — hız çubuğunun hemen altında
-  const dashOn = world.player.dashReady;
+  // Havada yatay Buz Atılımı (Ice Dash) hazır göstergesi — hız çubuğunun hemen altında
+  const p = world.player;
+  const dashOn = p.dashReady && (p.onGround || (p.jumpedThisAir && p.vy <= DASH_MAX_VY));
   const dy = by + (pw > 0.92 ? 26 : 16);
   c.fillStyle = dashOn ? "#7ef2ff" : "rgba(111,139,160,0.35)";
   c.beginPath();

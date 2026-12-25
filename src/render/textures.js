@@ -181,45 +181,6 @@ function buildSteelTile() {
   return cv;
 }
 
-/** Alttan yükselen buz tabakası / çığ dalgası için kristal buzul dokusu (64x64). */
-function buildStormIceTile() {
-  const cv = makeCanvas(64, 64);
-  const c = cv.getContext("2d");
-
-  // Diyagonal buzul kırıkları ve parlak kristal fasetler
-  c.fillStyle = "rgba(255,255,255,0.14)";
-  for (let x = -24; x < 88; x += 22) {
-    c.beginPath();
-    c.moveTo(x, 0);
-    c.lineTo(x + 11, 0);
-    c.lineTo(x - 6, 64);
-    c.lineTo(x - 16, 64);
-    c.closePath();
-    c.fill();
-  }
-
-  // Koyu buzul içi çatlak gölgeleri
-  c.strokeStyle = "rgba(4,18,32,0.34)";
-  c.lineWidth = 1.2;
-  c.beginPath();
-  c.moveTo(6, 8);
-  c.lineTo(20, 22);
-  c.lineTo(14, 44);
-  c.moveTo(42, 4);
-  c.lineTo(54, 24);
-  c.lineTo(46, 52);
-  c.stroke();
-
-  // İnce kar/buz tanecikleri
-  for (let i = 0; i < 24; i++) {
-    const x = (i * 19 + 5) % 62;
-    const y = (i * 29 + 7) % 62;
-    c.fillStyle = i % 2 === 0 ? "rgba(235,252,255,0.28)" : "rgba(0,15,28,0.22)";
-    c.fillRect(x, y, 2, 1.6);
-  }
-  return cv;
-}
-
 /** Verilen canvas bağlamı için dokuları bir kez üretip önbelleğe alır. */
 export function createTextures(ctx) {
   const wallTile = buildWallTile();
@@ -229,7 +190,6 @@ export function createTextures(ctx) {
   const stoneTile = buildStoneTile();
   const woodTile = buildWoodTile();
   const steelTile = buildSteelTile();
-  const stormIceTile = buildStormIceTile();
 
   return {
     wallTile,
@@ -241,6 +201,5 @@ export function createTextures(ctx) {
     stonePattern: ctx.createPattern(stoneTile, "repeat"),
     woodPattern: ctx.createPattern(woodTile, "repeat"),
     steelPattern: ctx.createPattern(steelTile, "repeat"),
-    stormIcePattern: ctx.createPattern(stormIceTile, "repeat"),
   };
 }
