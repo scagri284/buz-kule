@@ -144,6 +144,13 @@ export function sfxRecord() {
   );
 }
 
+/** Kristal sayacı artarken kısa, parlak buz çınlaması. */
+export function sfxCrystal(progress = 0) {
+  const p = Math.min(Math.max(progress, 0), 1);
+  const freq = 760 + p * 460;
+  tone({ freq, freq2: freq * 1.24, type: "triangle", dur: 0.055, vol: 0.12 });
+}
+
 /* ---------- müzik ---------- */
 
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7];

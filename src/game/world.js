@@ -9,6 +9,9 @@ import { Combo } from "./combo.js";
 import { Particles, Popups, SpeedLines } from "./particles.js";
 import { Tutorial } from "./tutorial.js";
 import { getCharacter, DEFAULT_CHARACTER } from "./characters.js";
+import { floorCrystals, comboCrystals } from "./economy.js";
+
+let runSeq = 0; // her oyuna benzersiz kimlik üretir (aynı ödül iki kez verilmesin)
 
 /**
  * Oyun durumunun sahibi. Girdi alır, fiziği ilerletir, olay yayar.
@@ -61,6 +64,8 @@ export class World {
     this.theme = themeFor(0);
     this.themeName = this.theme.name;
     this.tutorialBigJump = false;
+    this.runId = `run-${++runSeq}-${Date.now()}`;
+    this.comboCrystals = 0; // bu oyunda biten combolardan biriken kristal
   }
 
   start(withTutorial = false) {
@@ -76,18 +81,44 @@ export class World {
     if (this.state === STATE.PAUSED) this.state = STATE.PLAY;
   }
 
+  /** Biten bir combo'nun puanını ve kristal ödülünü bir kez işler. */
+  bankCombo(bonus, showScorePopup = false) {
+    const closed = this.combo.closedFloors || 0;
+    if (bonus > 0) this.score += bonus;
+    const reward = comboCrystals(closed);
+    if (reward > 0) {
+      this.comboCrystals += reward;
+      this.popups.add("+" + reward + " KRİSTAL", "#a8e5f0", false);
+    } else if (showScorePopup && bonus > 0 && closed >= 5) {
+      this.popups.add("+" + Math.round(bonus), COMBO_TIERS[COMBO_TIERS.length - 1][2], false);
+    }
+    if (closed > 0) this.on.comboEnd?.(closed, reward);
+  }
+
   die() {
     if (this.state !== STATE.PLAY) return;
+    // Ölüm anında açık kalmış bir combo varsa kristal hakkı kaybolmasın
+    if (this.combo.active) {
+      const bonus = this.combo.close();
+      this.bankCombo(bonus, false);
+    }
     this.state = STATE.DEAD;
     this.shake = 16;
     this.particles.burst(this.player.x, this.player.y, "#ff5a5f", 26);
+
+    const floorEarned = floorCrystals(this.maxFloor);
+    const comboEarned = this.comboCrystals;
     this.on.death?.({
+      runId: this.runId,
       floor: this.maxFloor,
       score: Math.floor(this.score),
       combo: this.combo.best,
       jumps: this.player.jumpCount,
       wallBounces: this.player.wallBounces,
       maxJumpPower: this.player.maxJumpPower,
+      floorCrystals: floorEarned,
+      comboCrystals: comboEarned,
+      crystals: floorEarned + comboEarned,
     });
   }
 
@@ -124,11 +155,7 @@ export class World {
     // --- combo süresi ---
     const expired = this.combo.tick();
     if (expired > 0) {
-      this.score += expired;
-      this.on.comboEnd?.(this.combo.closedFloors);
-      if (this.combo.closedFloors >= 5) {
-        this.popups.add("+" + Math.round(expired), COMBO_TIERS[COMBO_TIERS.length - 1][2], false);
-      }
+      this.bankCombo(expired, true);
     }
 
     // --- kamera: yalnızca yukarı, artı otomatik kaydırma ---
@@ -174,9 +201,8 @@ export class World {
       this.on.comboTier?.(result);
     } else if (result && result.type === "break") {
       const bonus = this.combo.close();
-      if (bonus > 0) {
-        this.score += bonus;
-        this.on.comboEnd?.(this.combo.closedFloors);
+      if (bonus > 0 || (this.combo.closedFloors || 0) > 0) {
+        this.bankCombo(bonus, false);
       }
     }
 

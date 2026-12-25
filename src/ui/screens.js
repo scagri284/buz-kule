@@ -75,11 +75,96 @@ function blink() {
   return 0.45 + ((Math.sin(performance.now() / 320) + 1) / 2) * 0.55;
 }
 
+/** Buz Kristali simgesi (elmas şekli, küçük ekranlarda net okunur). */
+export function drawCrystalIcon(c, x, y, r = 7) {
+  c.save();
+  c.translate(x, y);
+  c.beginPath();
+  c.moveTo(0, -r);
+  c.lineTo(r * 0.72, 0);
+  c.lineTo(0, r);
+  c.lineTo(-r * 0.72, 0);
+  c.closePath();
+  c.fillStyle = "#5fc8de";
+  c.fill();
+
+  // Üst sol parlak yüzey
+  c.beginPath();
+  c.moveTo(0, -r);
+  c.lineTo(r * 0.72, 0);
+  c.lineTo(0, -r * 0.1);
+  c.lineTo(-r * 0.72, 0);
+  c.closePath();
+  c.fillStyle = "#cdf2fa";
+  c.fill();
+
+  c.strokeStyle = "rgba(255,255,255,.55)";
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(0, -r);
+  c.lineTo(r * 0.72, 0);
+  c.lineTo(0, r);
+  c.lineTo(-r * 0.72, 0);
+  c.closePath();
+  c.stroke();
+  c.restore();
+}
+
+/** Menü, mağaza ve ölüm ekranlarında ortak kullanılan kristal bakiye rozeti. */
+export function drawCrystalBadge(c, x, y, amount, align = "right") {
+  const text = String(Math.max(0, Math.floor(amount || 0)));
+  c.save();
+  c.font = `700 16px ${FONT}`;
+  const tw = c.measureText(text).width;
+  const h = 28;
+  const w = Math.max(70, tw + 34);
+  const bx = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+
+  c.fillStyle = "rgba(11,26,42,.82)";
+  roundRect(c, bx, y, w, h, 14);
+  c.fill();
+  c.strokeStyle = "rgba(95,200,222,.50)";
+  c.lineWidth = 1.4;
+  c.stroke();
+
+  drawCrystalIcon(c, bx + 15, y + h / 2, 7);
+
+  c.fillStyle = COLOR.ice;
+  c.textAlign = "right";
+  c.textBaseline = "middle";
+  c.fillText(text, bx + w - 11, y + h / 2 + 1);
+  c.restore();
+}
+
 /* ================= MENÜ ================= */
 
-export function drawMenu(c, { stats, isTouch }) {
+export function drawMenu(c, { stats, isTouch, crystals = 0, dailyBanner = null }) {
   const regions = [];
   veil(c, 0.8);
+
+  // Sağ üstte Buz Kristali bakiyesi
+  drawCrystalBadge(c, W - 22, 18, crystals, "right");
+
+  // Yeni gün giriş ödülü bildirimi
+  if (dailyBanner && dailyBanner.amount > 0) {
+    const bw = 276;
+    const bh = 30;
+    const bx = W / 2 - bw / 2;
+    const by = 58;
+    c.fillStyle = "rgba(95,200,222,.14)";
+    roundRect(c, bx, by, bw, bh, 15);
+    c.fill();
+    c.strokeStyle = "rgba(168,229,240,.45)";
+    c.lineWidth = 1.2;
+    c.stroke();
+
+    drawCrystalIcon(c, bx + 18, by + bh / 2, 6);
+    c.textAlign = "center";
+    c.fillStyle = COLOR.goldHot;
+    c.font = `700 13px ${FONT}`;
+    const label = `GÜNLÜK GİRİŞ: +${dailyBanner.amount} KRİSTAL  ·  ${dailyBanner.streak}. GÜN`;
+    c.fillText(label, W / 2 + 8, by + 19);
+  }
 
   c.textAlign = "center";
   c.fillStyle = COLOR.ice;
@@ -97,22 +182,22 @@ export function drawMenu(c, { stats, isTouch }) {
 
   c.fillStyle = COLOR.dim;
   c.font = `600 13px ${FONT}`;
-  lines.forEach((l, i) => c.fillText(l, W / 2, H * 0.38 + i * 20));
+  lines.forEach((l, i) => c.fillText(l, W / 2, H * 0.37 + i * 20));
 
   if (stats.bestFloor > 0) {
     c.fillStyle = COLOR.text;
     c.font = `700 18px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.53);
+    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.52);
     c.fillStyle = COLOR.dim;
     c.font = `600 13px ${FONT}`;
-    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, H * 0.53 + 19);
+    c.fillText(stats.runs + " oyun  ·  " + stats.totalFloors + " toplam kat", W / 2, H * 0.52 + 19);
   }
 
   // günlük seri — geri dönme sebebi, o yüzden menüde görünür yerde
-  if ((stats.streak ?? 0) > 1) {
+  if ((stats.streak ?? 0) >= 1 && (stats.runs > 0 || dailyBanner)) {
     c.fillStyle = COLOR.gold;
-    c.font = `700 15px ${FONT}`;
-    c.fillText("🔥 " + stats.streak + " GÜN ÜST ÜSTE", W / 2, H * 0.53 + 40);
+    c.font = `700 14px ${FONT}`;
+    c.fillText(stats.streak + " GÜN SERİ", W / 2, H * 0.52 + 39);
   }
 
   const bw = 200;
@@ -127,7 +212,7 @@ export function drawMenu(c, { stats, isTouch }) {
   c.fillStyle = COLOR.goldHot;
   c.font = `12px ${DISPLAY}`;
   c.textAlign = "center";
-  c.fillText(isTouch ? "BAŞLAMAK İÇİN DOKUN" : "BAŞLAMAK İÇİN BOŞLUK", W / 2, H * 0.88);
+  c.fillText(isTouch ? "BAŞLAMAK İÇİN DOKUN" : "BAŞLAMAK İÇİN BOŞLUK", W / 2, H * 0.94);
   c.globalAlpha = 1;
 
   return regions;
@@ -158,24 +243,41 @@ export function drawPause(c, { world }) {
 
 /* ================= ÖLÜM ================= */
 
-export function drawDead(c, { world, stats, lastRun, isTouch, canRestart, shareState, unlocks }) {
+export function drawDead(
+  c,
+  {
+    world,
+    stats,
+    lastRun,
+    isTouch,
+    canRestart,
+    shareState,
+    unlocks,
+    crystals = 0,
+    runCrystals = null,
+    earnedShown = 0,
+  }
+) {
   const regions = [];
   veil(c, 0.86);
+
+  // Sağ üstte güncel Buz Kristali bakiyesi (sayarak artar)
+  drawCrystalBadge(c, W - 22, 18, crystals, "right");
 
   c.textAlign = "center";
   c.fillStyle = COLOR.danger;
   c.font = `28px ${DISPLAY}`;
-  c.fillText("DÜŞTÜN", W / 2, H * 0.2);
+  c.fillText("DÜŞTÜN", W / 2, H * 0.16);
 
   c.fillStyle = COLOR.dim;
   c.font = `600 12px ${FONT}`;
-  c.fillText("ULAŞTIĞIN KAT", W / 2, H * 0.29);
+  c.fillText("ULAŞTIĞIN KAT", W / 2, H * 0.23);
   c.fillStyle = COLOR.text;
-  c.font = `700 60px ${FONT}`;
-  c.fillText(String(world.maxFloor), W / 2, H * 0.29 + 56);
+  c.font = `700 58px ${FONT}`;
+  c.fillText(String(world.maxFloor), W / 2, H * 0.23 + 52);
 
   // üç sütunlu özet
-  const row = H * 0.47;
+  const row = H * 0.37;
   const cols = [
     ["SKOR", String(Math.floor(world.score))],
     ["EN İYİ COMBO", String(world.combo.best)],
@@ -188,17 +290,49 @@ export function drawDead(c, { world, stats, lastRun, isTouch, canRestart, shareS
     c.fillText(label, cx, row);
     c.fillStyle = COLOR.ice;
     c.font = `700 24px ${FONT}`;
-    c.fillText(val, cx, row + 26);
+    c.fillText(val, cx, row + 25);
   });
 
+  // Bu oyunda kazanılan Buz Kristali kutusu
+  const boxW = 286;
+  const boxH = 52;
+  const boxX = W / 2 - boxW / 2;
+  const boxY = H * 0.44;
+  c.fillStyle = "rgba(95,200,222,.10)";
+  roundRect(c, boxX, boxY, boxW, boxH, 11);
+  c.fill();
+  c.strokeStyle = "rgba(95,200,222,.35)";
+  c.lineWidth = 1.2;
+  c.stroke();
+
+  const totalEarned = runCrystals?.total ?? 0;
+  const shown = totalEarned > 0 ? earnedShown : 0;
+  drawCrystalIcon(c, boxX + 26, boxY + 26, 9);
+
+  c.textAlign = "left";
+  c.fillStyle = totalEarned > 0 ? COLOR.goldHot : COLOR.dim;
+  c.font = `700 20px ${FONT}`;
+  c.fillText("+" + shown + " BUZ KRİSTALİ", boxX + 44, boxY + 24);
+
+  c.fillStyle = COLOR.ice;
+  c.font = `600 12px ${FONT}`;
+  const detail =
+    totalEarned > 0
+      ? (runCrystals?.combo > 0
+          ? `${runCrystals.floor} kat  +  ${runCrystals.combo} combo`
+          : `${runCrystals.floor} kattan kazanıldı`)
+      : "Kat çıkarak ve 10+ combo ile kristal kazan";
+  c.fillText(detail, boxX + 44, boxY + 42);
+
+  c.textAlign = "center";
   if (lastRun?.newFloorRecord) {
     c.fillStyle = COLOR.gold;
     c.font = `14px ${DISPLAY}`;
-    c.fillText("YENİ REKOR!", W / 2, H * 0.58);
+    c.fillText("YENİ REKOR!", W / 2, H * 0.56);
   } else {
     c.fillStyle = COLOR.dim;
     c.font = `600 14px ${FONT}`;
-    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.58);
+    c.fillText("REKOR  " + stats.bestFloor + ". KAT", W / 2, H * 0.56);
   }
 
   // Bu oyunda açılanlar — ödülü hemen göstermek geri dönüşü besliyor
@@ -206,28 +340,28 @@ export function drawDead(c, { world, stats, lastRun, isTouch, canRestart, shareS
     c.fillStyle = COLOR.ice;
     c.font = `600 12px ${FONT}`;
     const line = unlocks.slice(0, 2).join("  ·  ");
-    c.fillText("AÇILDI:  " + line, W / 2, H * 0.62);
+    c.fillText("AÇILDI:  " + line, W / 2, H * 0.60);
   }
 
   if (canRestart) {
     const bw = 190;
-    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.66, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
+    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.64, w: bw, h: 46, label: "TEKRAR OYNA", action: "play", accent: true });
     // Paylaşım butonu tekrar-oynadan hemen sonra: oyuncu en heyecanlı anda burada
-    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.66 + 54, w: 92, h: 38, label: "PAYLAŞ", action: "share", small: true });
-    button(c, regions, { x: W / 2 + 2, y: H * 0.66 + 54, w: 92, h: 38, label: "MENÜ", action: "menu", small: true });
+    button(c, regions, { x: W / 2 - bw / 2, y: H * 0.64 + 54, w: 92, h: 38, label: "PAYLAŞ", action: "share", small: true });
+    button(c, regions, { x: W / 2 + 2, y: H * 0.64 + 54, w: 92, h: 38, label: "MENÜ", action: "menu", small: true });
 
     if (shareState) {
       c.textAlign = "center";
       c.fillStyle = shareState.ok ? COLOR.ice : COLOR.danger;
       c.font = `600 12px ${FONT}`;
-      c.fillText(shareState.text, W / 2, H * 0.66 + 110);
+      c.fillText(shareState.text, W / 2, H * 0.64 + 110);
     }
 
     c.globalAlpha = blink();
     c.fillStyle = COLOR.goldHot;
     c.font = `11px ${DISPLAY}`;
     c.textAlign = "center";
-    c.fillText(isTouch ? "DOKUN" : "BOŞLUK", W / 2, H * 0.9);
+    c.fillText(isTouch ? "DOKUN" : "BOŞLUK", W / 2, H * 0.92);
     c.globalAlpha = 1;
   }
 

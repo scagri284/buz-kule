@@ -1,3 +1,6 @@
+import { dailyRewardForStreak } from "../game/economy.js";
+import { today, updateStreak } from "../game/achievements.js";
+
 /**
  * Kalıcı veri. localStorage her ortamda çalışmaz (gizli sekme, engellenmiş
  * site verisi), bu yüzden her okuma/yazma try/catch içinde ve bellek içi
@@ -5,6 +8,7 @@
  */
 
 const KEY = "buzkule.v1";
+const MAX_CLAIMED_KEYS = 200; // ödenmiş ödül anahtarı geçmiş sınırı
 
 const DEFAULTS = {
   settings: {
@@ -34,6 +38,12 @@ const DEFAULTS = {
     products: [],  // satın alınan ürün id'leri
     cosmetics: [], // gerçek parayla açılan kozmetik id'leri
   },
+  // Buz Kristali bakiyesi ve günlük ödül kaydı
+  economy: {
+    crystals: 0,         // mevcut bakiye (asla eksiye düşmez)
+    lastDailyDate: null, // günlük giriş ödülünün en son verildiği YYYY-MM-DD tarihi
+    claimedRewards: [],  // aynı ödülün iki kez verilmesini önleyen anahtarlar
+  },
 };
 
 let cache = structuredClone(DEFAULTS);
@@ -51,10 +61,27 @@ function merge(base, patch) {
   return out;
 }
 
+/** Kayıttaki sayısal ve dizi alanlarını güvenli sınırlar içinde tutar. */
+function normalizeCache() {
+  const c = Math.floor(Number(cache.economy?.crystals) || 0);
+  cache.economy.crystals = Math.max(0, c);
+  if (!Array.isArray(cache.economy.claimedRewards)) {
+    cache.economy.claimedRewards = [];
+  }
+  if (!Array.isArray(cache.purchases?.products)) {
+    cache.purchases = { products: [], cosmetics: [] };
+  }
+  if (!Array.isArray(cache.purchases?.cosmetics)) {
+    cache.purchases.cosmetics = [];
+  }
+}
+
 export function load() {
+  available = true;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) cache = merge(DEFAULTS, JSON.parse(raw));
+    else cache = structuredClone(DEFAULTS);
     // v0 sürümünden taşıma: eski tekil rekor anahtarı
     const legacy = localStorage.getItem("buzkule.best");
     if (legacy && !cache.stats.bestFloor) {
@@ -64,6 +91,7 @@ export function load() {
   } catch (e) {
     available = false;
   }
+  normalizeCache();
   return cache;
 }
 
@@ -89,6 +117,83 @@ export function setSetting(key, value) {
 export const character = () => cache.character;
 export const achievements = () => cache.achievements;
 export const purchases = () => cache.purchases;
+export const economy = () => cache.economy;
+export const crystals = () => Math.max(0, Math.floor(Number(cache.economy.crystals) || 0));
+
+/** Bir ödül anahtarı daha önce ödenmiş mi? */
+export function isRewardClaimed(rewardKey) {
+  if (!rewardKey) return false;
+  return cache.economy.claimedRewards.includes(rewardKey);
+}
+
+/**
+ * Bakiyeye Buz Kristali ekler.
+ * rewardKey verilirse aynı ödül ikinci kez kesinlikle ödenmez.
+ */
+export function addCrystals(amount, rewardKey = null) {
+  const n = Math.floor(Number(amount) || 0);
+  if (n <= 0) {
+    return { granted: false, added: 0, balance: crystals() };
+  }
+  if (rewardKey && cache.economy.claimedRewards.includes(rewardKey)) {
+    return { granted: false, added: 0, balance: crystals() };
+  }
+
+  cache.economy.crystals = crystals() + n;
+  if (rewardKey) {
+    cache.economy.claimedRewards.push(rewardKey);
+    if (cache.economy.claimedRewards.length > MAX_CLAIMED_KEYS) {
+      cache.economy.claimedRewards = cache.economy.claimedRewards.slice(-MAX_CLAIMED_KEYS);
+    }
+  }
+  save();
+  return { granted: true, added: n, balance: crystals() };
+}
+
+/**
+ * Bakiyeden Buz Kristali harcar. Bakiye asla eksiye düşmez.
+ */
+export function spendCrystals(amount) {
+  const cost = Math.floor(Number(amount) || 0);
+  const current = crystals();
+  if (cost <= 0) {
+    return { ok: false, spent: 0, missing: 0, balance: current };
+  }
+  if (current < cost) {
+    return { ok: false, spent: 0, missing: cost - current, balance: current };
+  }
+  cache.economy.crystals = Math.max(0, current - cost);
+  save();
+  return { ok: true, spent: cost, missing: 0, balance: crystals() };
+}
+
+/**
+ * Günlük giriş ödülünü yerel tarihe göre günde en fazla bir kez verir.
+ */
+export function claimDailyLogin(now = today()) {
+  const last = cache.economy.lastDailyDate;
+  if (last === now || (last && now < last)) {
+    return {
+      claimed: false,
+      amount: 0,
+      streak: Math.max(1, cache.stats.streak || 1),
+      dropped: false,
+    };
+  }
+
+  const streakRes = updateStreak(cache.stats, now);
+  const amount = dailyRewardForStreak(streakRes.streak);
+  const grant = addCrystals(amount, "daily:" + now);
+  cache.economy.lastDailyDate = now;
+  save();
+
+  return {
+    claimed: grant.granted,
+    amount: grant.added,
+    streak: streakRes.streak,
+    dropped: streakRes.dropped,
+  };
+}
 
 /** Gerçek parayla alınan ürünü ve açtığı kozmetikleri kalıcı olarak kaydeder. */
 export function recordRealMoneyPurchase(productId, cosmeticIds = []) {

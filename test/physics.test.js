@@ -8,6 +8,7 @@ import { World, STATE } from "../src/game/world.js";
 import { getCharacter, isUnlocked, CHARACTERS } from "../src/game/characters.js";
 import { updateStreak, evaluate } from "../src/game/achievements.js";
 import { GAP, MAX_SPEED, W, WALL, GROUND_Y, JUMP_BUFFER_FRAMES } from "../src/game/config.js";
+import { floorCrystals, comboCrystals, dailyRewardForStreak } from "../src/game/economy.js";
 import * as store from "../src/core/storage.js";
 
 /**
@@ -285,29 +286,34 @@ test("kilitler istatistiğe göre açılır", () => {
 
 /* ---------- seri ---------- */
 
-test("günlük seri ardışık günlerde artar, boşlukta sıfırlanır", () => {
+test("günlük seri ardışık günlerde artar, gün kaçırılırsa bir basamak düşer (en az 1)", () => {
   const s = { streak: 0, bestStreak: 0, lastPlayDate: null };
 
-  updateStreak(s);
-  assert.equal(s.streak, 1, "ilk oyun seriyi 1 yapar");
+  updateStreak(s, "2026-05-01");
+  assert.equal(s.streak, 1, "ilk giriş seriyi 1 yapar");
 
-  const again = updateStreak(s);
-  assert.equal(again.changed, false, "aynı gün tekrar oynamak seriyi artırmaz");
+  const again = updateStreak(s, "2026-05-01");
+  assert.equal(again.changed, false, "aynı gün tekrar seriyi artırmaz");
   assert.equal(s.streak, 1);
 
-  // dün oynamış gibi davran
-  const d = new Date();
-  d.setDate(d.getDate() - 1);
-  const p = (n) => String(n).padStart(2, "0");
-  s.lastPlayDate = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  updateStreak(s);
-  assert.equal(s.streak, 2, "ardışık gün seriyi artırır");
+  updateStreak(s, "2026-05-02");
+  updateStreak(s, "2026-05-03");
+  updateStreak(s, "2026-05-04");
+  assert.equal(s.streak, 4, "ardışık günler seriyi artırır");
 
-  s.lastPlayDate = "2020-01-01";
-  const broken = updateStreak(s);
-  assert.equal(s.streak, 1, "boşluk seriyi sıfırlar");
-  assert.equal(broken.broken, true);
-  assert.equal(s.bestStreak, 2, "en iyi seri korunur");
+  // 1 gün kaçırıldı (Mayıs 5 atlandı) → 4'ten 3'e düşmeli, 1'e sıfırlanmamalı
+  const drop1 = updateStreak(s, "2026-05-06");
+  assert.equal(s.streak, 3, "gün kaçırılınca seri yalnızca bir basamak düşmeli");
+  assert.equal(drop1.dropped, true);
+  assert.equal(s.bestStreak, 4, "en iyi seri korunmalı");
+
+  // Çok gün kaçırıldı → yine yalnızca bir basamak düşer (3 → 2 → 1 → 1)
+  updateStreak(s, "2026-06-01");
+  assert.equal(s.streak, 2);
+  updateStreak(s, "2026-07-01");
+  assert.equal(s.streak, 1);
+  updateStreak(s, "2026-08-01");
+  assert.equal(s.streak, 1, "seri en az 1 olur");
 });
 
 /* ---------- başarımlar ---------- */
@@ -505,4 +511,97 @@ test("ilerlemeyi sıfırlama gerçek parayla alınanları silmez", () => {
   assert.equal(store.scores().length, 0, "skorlar sıfırlanmalı");
   assert.deepEqual(store.purchases().products, ["baslangic-paketi"], "gerçek parayla alınan ürün korunmalı");
   assert.deepEqual(store.purchases().cosmetics, ["altin-kasif"], "gerçek parayla açılan kozmetik korunmalı");
+});
+
+/* ---------- Aşama 2: Buz Kristali ekonomisi ---------- */
+
+test("kat ve combo kristal hesapları yalnızca en yüksek kademeyi öder", () => {
+  assert.equal(floorCrystals(0), 0);
+  assert.equal(floorCrystals(27), 27);
+  assert.equal(floorCrystals(-5), 0);
+
+  assert.equal(comboCrystals(9), 0);
+  assert.equal(comboCrystals(10), 5);
+  assert.equal(comboCrystals(19), 5);
+  assert.equal(comboCrystals(20), 15);
+  assert.equal(comboCrystals(29), 15);
+  assert.equal(comboCrystals(30), 30);
+  assert.equal(comboCrystals(39), 30);
+  assert.equal(comboCrystals(40), 50);
+  assert.equal(comboCrystals(75), 50);
+});
+
+test("günlük giriş ödülleri seri gününe göre artar, 7. günden sonra 150 kalır", () => {
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6, 7, 8, 20].map(dailyRewardForStreak),
+    [50, 60, 75, 90, 110, 130, 150, 150, 150]
+  );
+});
+
+test("kristal bakiyesi eksiye düşmez ve aynı ödül iki kez verilmez", () => {
+  store.resetAll();
+  assert.equal(store.crystals(), 0);
+
+  const first = store.addCrystals(100, "run:test-1");
+  assert.equal(first.granted, true);
+  assert.equal(store.crystals(), 100);
+
+  const dup = store.addCrystals(100, "run:test-1");
+  assert.equal(dup.granted, false, "aynı anahtarlı ödül tekrar verilmemeli");
+  assert.equal(store.crystals(), 100);
+
+  const over = store.spendCrystals(150);
+  assert.equal(over.ok, false);
+  assert.equal(over.missing, 50);
+  assert.equal(store.crystals(), 100, "yetersiz bakiyede bakiye değişmemeli ve eksiye düşmemeli");
+
+  const ok = store.spendCrystals(40);
+  assert.equal(ok.ok, true);
+  assert.equal(store.crystals(), 60);
+});
+
+test("günlük giriş ödülü aynı gün iki kez verilmez ve seri düşüşünü uygular", () => {
+  store.resetAll();
+
+  const d1 = store.claimDailyLogin("2026-06-01");
+  assert.equal(d1.claimed, true);
+  assert.equal(d1.streak, 1);
+  assert.equal(d1.amount, 50);
+
+  const d1Again = store.claimDailyLogin("2026-06-01");
+  assert.equal(d1Again.claimed, false);
+  assert.equal(store.crystals(), 50);
+
+  const d2 = store.claimDailyLogin("2026-06-02");
+  assert.equal(d2.claimed, true);
+  assert.equal(d2.streak, 2);
+  assert.equal(d2.amount, 60);
+
+  const d3 = store.claimDailyLogin("2026-06-03");
+  assert.equal(d3.streak, 3);
+  assert.equal(d3.amount, 75);
+
+  // 2 gün kaçırıldı: seri 3 → 2'ye düşer ve 2. gün ödülü (60) verilir
+  const d6 = store.claimDailyLogin("2026-06-06");
+  assert.equal(d6.claimed, true);
+  assert.equal(d6.streak, 2);
+  assert.equal(d6.amount, 60);
+  assert.equal(store.crystals(), 50 + 60 + 75 + 60);
+});
+
+test("dünya ölümde kat ve biten combo kristallerini raporlar", () => {
+  let deathResult = null;
+  const world = new World({ death: (r) => (deathResult = r) });
+  world.input = { ...noInput };
+  world.start(false);
+
+  world.maxFloor = 18;
+  world.combo.land(12); // 12 katlık combo → bitince +5 kristal
+  world.player.y = world.camY + 5000;
+  world.update();
+
+  assert.ok(deathResult);
+  assert.equal(deathResult.floorCrystals, 18);
+  assert.equal(deathResult.comboCrystals, 5);
+  assert.equal(deathResult.crystals, 23);
 });

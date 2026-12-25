@@ -35,6 +35,66 @@ let lastUnlocks = [];
 let lastRunResult = null;
 let confirmWipe = false;    // ayarlarda sıfırlama onayı açık mı
 let settingsNotice = "";    // ayarlar ekranında kısa bilgi metni
+let dailyBanner = null;     // yeni gün açılışında gösterilen günlük ödül bilgisi
+let lastRunCrystals = null; // son oyunda kazanılan kristal dökümü
+
+// Bakiye ve kazanılan kristal için sayarak artma animasyonu
+const crystalAnim = {
+  shown: store.crystals(),
+  from: store.crystals(),
+  target: store.crystals(),
+  earnedShown: 0,
+  earnedTarget: 0,
+  elapsed: 0,
+  duration: 0,
+  lastSoundAt: 0,
+};
+
+function startCrystalCount(targetBalance, earned = 0, fromBalance = crystalAnim.shown) {
+  const safeTarget = Math.max(0, Math.floor(targetBalance || 0));
+  const safeFrom = Math.max(0, Math.floor(fromBalance || 0));
+  if (safeTarget <= safeFrom) {
+    crystalAnim.shown = safeTarget;
+    crystalAnim.from = safeTarget;
+    crystalAnim.target = safeTarget;
+    crystalAnim.earnedShown = earned;
+    crystalAnim.earnedTarget = earned;
+    crystalAnim.duration = 0;
+    return;
+  }
+  crystalAnim.from = safeFrom;
+  crystalAnim.shown = safeFrom;
+  crystalAnim.target = safeTarget;
+  crystalAnim.earnedShown = 0;
+  crystalAnim.earnedTarget = Math.max(0, earned);
+  crystalAnim.elapsed = 0;
+  crystalAnim.duration = Math.min(1.1, Math.max(0.35, (safeTarget - safeFrom) * 0.015));
+}
+
+function tickCrystalAnim() {
+  if (crystalAnim.duration <= 0) return;
+  crystalAnim.elapsed += 1 / 60;
+  const t = Math.min(1, crystalAnim.elapsed / crystalAnim.duration);
+  const eased = 1 - Math.pow(1 - t, 2);
+  const next = Math.round(crystalAnim.from + (crystalAnim.target - crystalAnim.from) * eased);
+  crystalAnim.earnedShown = Math.round(crystalAnim.earnedTarget * eased);
+
+  if (next > crystalAnim.shown) {
+    crystalAnim.shown = next;
+    const now = performance.now();
+    // Kısa kristal çınlamasını çok sık çalmayacak şekilde aralıkla ver
+    if (now - crystalAnim.lastSoundAt >= 65) {
+      audio.sfxCrystal(t);
+      crystalAnim.lastSoundAt = now;
+    }
+  }
+
+  if (t >= 1) {
+    crystalAnim.shown = crystalAnim.target;
+    crystalAnim.earnedShown = crystalAnim.earnedTarget;
+    crystalAnim.duration = 0;
+  }
+}
 
 function unlockAudio() {
   if (audioReady) return;
@@ -63,8 +123,9 @@ const world = new World({
     audio.sfxCombo(tier.index, COMBO_TIERS.length);
     platform.haptic.combo(tier.level);
   },
-  comboEnd(floors) {
+  comboEnd(floors, crystalReward) {
     audio.sfxComboEnd(floors);
+    if (crystalReward > 0) audio.sfxCrystal(0.8);
   },
   themeChange() {
     audio.sfxRecord();
@@ -78,12 +139,22 @@ const world = new World({
     audio.stopMusic();
 
     const before = structuredClone(store.stats());
+    const balanceBefore = store.crystals();
     lastRun = store.recordRun(result);
     lastRunResult = result;
 
     // Seri, istatistikler kaydedildikten sonra güncellenir
     updateStreak(store.stats());
     store.save();
+
+    // Oyun kristali aynı runId için en fazla bir kez eklenir
+    const grant = store.addCrystals(result.crystals || 0, "run:" + result.runId);
+    lastRunCrystals = {
+      floor: result.floorCrystals || 0,
+      combo: result.comboCrystals || 0,
+      total: grant.added,
+    };
+    startCrystalCount(grant.balance, grant.added, balanceBefore);
 
     // Yeni açılanlar: karakterler + başarımlar
     const chars = newlyUnlocked(before, store.stats());
@@ -110,7 +181,10 @@ function startGame() {
   screen = "game";
   lastRun = null;
   lastUnlocks = [];
+  lastRunCrystals = null;
+  dailyBanner = null;
   shareState = null;
+  startCrystalCount(store.crystals(), 0, store.crystals());
   loop.resync();
   platform.requestWakeLock();
   if (store.settings().music) audio.startMusic(() => world.intensity);
@@ -143,11 +217,23 @@ async function doShare() {
   }
 }
 
+function checkDailyLogin() {
+  const before = store.crystals();
+  const daily = store.claimDailyLogin();
+  if (daily.claimed && daily.amount > 0) {
+    dailyBanner = daily;
+    startCrystalCount(store.crystals(), daily.amount, before);
+  }
+}
+
 function toMenu() {
   world.state = STATE.MENU;
   screen = "menu";
+  confirmWipe = false;
+  settingsNotice = "";
   audio.stopMusic();
   platform.releaseWakeLock();
+  checkDailyLogin();
 }
 
 function doAction(action) {
@@ -199,6 +285,8 @@ function doAction(action) {
   if (action === "wipe-confirm") {
     store.resetAll();
     confirmWipe = false;
+    dailyBanner = null;
+    startCrystalCount(store.crystals(), 0, store.crystals());
     settingsNotice = "İlerleme sıfırlandı (gerçek para alımları korundu)";
     audio.setEnabled("sound", store.settings().sound);
     audio.setEnabled("music", store.settings().music);
@@ -276,6 +364,7 @@ platform.setHaptics(store.settings().haptics);
 
 function update() {
   pollGamepad();
+  tickCrystalAnim();
 
   if (input.pauseEdge) {
     if (world.state === STATE.PLAY) {
@@ -323,7 +412,12 @@ function render(alpha) {
   } else if (screen === "achievements") {
     regions = drawAchievements(c, { unlockedIds: store.achievements(), stats: st });
   } else if (screen === "menu") {
-    regions = drawMenu(c, { stats: st, isTouch });
+    regions = drawMenu(c, {
+      stats: st,
+      isTouch,
+      crystals: crystalAnim.shown,
+      dailyBanner,
+    });
   } else if (world.state === STATE.PAUSED) {
     regions = drawPause(c, { world });
   } else if (world.state === STATE.DEAD) {
@@ -335,6 +429,9 @@ function render(alpha) {
       canRestart: performance.now() - diedAt > 600,
       shareState,
       unlocks: lastUnlocks,
+      crystals: crystalAnim.shown,
+      runCrystals: lastRunCrystals,
+      earnedShown: crystalAnim.earnedShown,
     });
   } else {
     drawHUD(c, world, st.bestFloor, world.tutorial.hint);
@@ -373,6 +470,9 @@ function boot(saved) {
     store.stats().bestFloor = saved.bestFloor;
     store.save();
   }
+  crystalAnim.shown = store.crystals();
+  crystalAnim.target = store.crystals();
+  checkDailyLogin();
   renderer.resize();
   loop.start();
 }

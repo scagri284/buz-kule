@@ -117,28 +117,34 @@ function daysBetween(a, b) {
 
 /**
  * Seriyi günceller.
- * @returns {{streak:number, changed:boolean, broken:boolean}}
+ * Bir veya daha fazla gün kaçırılırsa seri sıfırlanmaz,
+ * yalnızca bir basamak düşer (en az 1 olur).
+ * @returns {{streak:number, changed:boolean, dropped:boolean, broken:boolean}}
  */
-export function updateStreak(stats) {
-  const now = today();
+export function updateStreak(stats, now = today()) {
   const last = stats.lastPlayDate;
 
   if (!last) {
     stats.streak = 1;
     stats.lastPlayDate = now;
     stats.bestStreak = Math.max(stats.bestStreak ?? 0, 1);
-    return { streak: 1, changed: true, broken: false };
+    return { streak: 1, changed: true, dropped: false, broken: false };
   }
 
   const gap = daysBetween(last, now);
-  if (gap === 0) return { streak: stats.streak ?? 1, changed: false, broken: false };
+  if (gap <= 0) {
+    const current = Math.max(1, stats.streak ?? 1);
+    stats.streak = current;
+    return { streak: current, changed: false, dropped: false, broken: false };
+  }
 
   if (gap === 1) {
-    stats.streak = (stats.streak ?? 0) + 1;
+    stats.streak = Math.max(1, (stats.streak ?? 0) + 1);
   } else {
-    stats.streak = 1;
+    // Gün kaçırılınca sıfırlama: bir basamak düşür, en az 1 olsun
+    stats.streak = Math.max(1, (stats.streak ?? 1) - 1);
   }
   stats.lastPlayDate = now;
   stats.bestStreak = Math.max(stats.bestStreak ?? 0, stats.streak);
-  return { streak: stats.streak, changed: true, broken: gap > 1 };
+  return { streak: stats.streak, changed: true, dropped: gap > 1, broken: gap > 1 };
 }
