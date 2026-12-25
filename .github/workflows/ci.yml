@@ -1,0 +1,42 @@
+name: CI — Test, Lint ve Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bağımlılıkları yükle
+        run: npm ci
+
+      - name: Birim testlerini çalıştır
+        run: npm test
+
+      - name: Kod denetimi (ESLint)
+        run: npm run lint
+
+      - name: Üretim derlemesi (Vite build)
+        run: npm run build
+
+      - name: Dış URL kontrolü (çevrimdışı / App Store 4.2)
+        run: |
+          if grep -rnE 'https?://' dist/index.html dist/assets/*.js; then
+            echo "Hata: dist/ içinde dış URL bulundu!"
+            exit 1
+          fi
+          echo "Temiz: dist/ içinde dış URL yok."

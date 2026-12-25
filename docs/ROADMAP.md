@@ -85,8 +85,8 @@ Durum: `v0.5.0` — oyun hissi iyileştirmeleri, Buz Kristali ekonomisi, blok co
       OR'lanarak birleştiriliyor
 - [ ] **TypeScript yok.** Proje büyüdükçe `world.js` ↔ `renderer.js` arasındaki
       örtük sözleşme kırılganlaşacak.
-- [ ] ESLint + Prettier yapılandırması (`package.json`'da script var, config yok)
-- [ ] CI (GitHub Actions: test + lint + build)
+- [x] ~~ESLint + Prettier yapılandırması~~ — `eslint.config.js` ve `.prettierrc` eklendi
+- [x] ~~CI (GitHub Actions: test + lint + build)~~ — `.github/workflows/ci.yml` ile her push/PR otomatik doğrulanıyor
 - [ ] Görsel regresyon testi yok — çizim katmanı yalnızca elle doğrulanıyor
 
 ### Denge notu
