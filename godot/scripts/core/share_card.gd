@@ -151,7 +151,12 @@ class Page extends Node2D:
 		ShareCard.draw_card(cv, data)
 
 
-## Kartı görünmeyen bir yüzeye çizip Resimler klasörüne PNG olarak kaydeder.
+static func share_text(data):
+	return "Buz Kule'de %d. kata çıktım, %d puan. Geçebilir misin?" % [data.floor, data.score]
+
+
+## Kartı görünmeyen bir yüzeye çizer. Android'de paylaş menüsünü açar,
+## açılamazsa ve diğer cihazlarda Resimler klasörüne PNG olarak kaydeder.
 static func save_card(host, data, dir = ""):
 	var view = SubViewport.new()
 	view.size = Vector2i(CARD_W, CARD_H)
@@ -167,6 +172,8 @@ static func save_card(host, data, dir = ""):
 	view.queue_free()
 	if img == null:
 		return { "ok": false }
+	if dir == "" and Platform.share_image(img.save_png_to_buffer(), "buz-kule-%dkat.png" % data.floor, share_text(data)):
+		return { "ok": true, "shared": true }
 	for folder in [dir, OS.get_system_dir(OS.SYSTEM_DIR_PICTURES), OS.get_user_data_dir()]:
 		if folder != "" and img.save_png(folder.path_join("buz-kule-%dkat.png" % data.floor)) == OK:
 			return { "ok": true, "folder": folder.get_file() }

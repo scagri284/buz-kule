@@ -77,6 +77,24 @@ class Grad extends RefCounted:
 		return ImageTexture.create_from_image(Image.create_from_data(m, m, false, Image.FORMAT_RGBA8, px.to_byte_array()))
 
 
+## Bir kez kaydedilip sonraki karelerde yalnızca yeri değiştirilen çizim (bkz. cached).
+class Layer extends RefCounted:
+	var root := RID()
+	var items = []
+	var held = []  # kullandığı dokular; önbellek boşalsa da ekrandan silinmesin
+	var frame := -1
+	var order := -1
+	var alpha := 1.0
+	var parent := RID()
+	var shown := true
+
+	func _notification(what):
+		if what == NOTIFICATION_PREDELETE:
+			for it in items:
+				RenderingServer.free_rid(it)
+			RenderingServer.free_rid(root)
+
+
 static var _grad_cache = {}
 static var _col_cache = {}
 static var _map_cache = {}
@@ -107,6 +125,16 @@ var _shape = null
 
 var _root := RID()
 var _px := 1.0
+var _frame := 0
+var _order := 0
+var _orders = []
+var _held = []
+var _held_before = []
+var _layers = {}
+var _live = []
+var _recording := false
+var _clip_box := RID()
+var _clip_box_rect = null
 var _items = []
 var _used := 0
 var _item := RID()
@@ -121,11 +149,22 @@ func begin_frame(root, pixel_scale = 1.0):
 	if root != _root:
 		free_items()
 		_root = root
-	_px = max(0.25, pixel_scale)
+	pixel_scale = max(0.25, pixel_scale)
+	if pixel_scale != _px:
+		_layers.clear()
+		_live.clear()
+		_px = pixel_scale
+	_frame += 1
+	_order = 0
+	_held_before = _held
+	_held = []
+	if _frame % 240 == 0:
+		_drop_old_layers()
 	for i in _used:
 		RenderingServer.canvas_item_clear(_items[i])
 	_used = 0
 	_item = RID()
+	_clip_box = RID()
 	_t = Transform2D.IDENTITY
 	_clip = null
 	_stack.clear()
@@ -138,7 +177,118 @@ func begin_frame(root, pixel_scale = 1.0):
 	begin_path()
 
 
+## Bu karede kullanılmayan kayıtlı çizimleri gizler. Kare bitince çağrılır.
+func end_frame():
+	var now = []
+	for l in _live:
+		if l.frame == _frame:
+			now.append(l)
+		elif l.shown:
+			RenderingServer.canvas_item_set_visible(l.root, false)
+			l.shown = false
+	_live = now
+
+
+func _drop_old_layers():
+	for key in _layers.keys():
+		var keep = _layers[key].filter(func(l): return l.shown or _frame - l.frame < 600)
+		if keep.is_empty():
+			_layers.erase(key)
+		else:
+			_layers[key] = keep
+
+
+## Değişmeyen bir çizimi bir kez kaydeder, sonraki karelerde yalnızca yerine koyar.
+## draw kendi (0, 0) noktasına göre çizer. Görünüşü etkileyen her değer key içinde olmalı.
+func cached(key, x: float, y: float, draw: Callable):
+	var xf := _t.translated_local(Vector2(x, y))
+	if _recording or xf.x.length_squared() > 1.002 or xf.y.length_squared() > 1.002:
+		save()
+		_t = xf
+		draw.call(self)
+		restore()
+		return
+	var copies = _layers.get(key)
+	if copies == null:
+		copies = []
+		_layers[key] = copies
+	var layer: Layer = null
+	for l in copies:
+		if l.frame != _frame:
+			layer = l
+			break
+	if layer == null:
+		layer = _record(draw)
+		copies.append(layer)
+	if layer.frame != _frame - 1:
+		_live.append(layer)
+	layer.frame = _frame
+	var parent := _root if _clip == null else _clip_parent()
+	if layer.parent != parent:
+		RenderingServer.canvas_item_set_parent(layer.root, parent)
+		layer.parent = parent
+	RenderingServer.canvas_item_set_transform(layer.root, xf)
+	if layer.order != _order:
+		RenderingServer.canvas_item_set_draw_index(layer.root, _order)
+		layer.order = _order
+	_order += 1
+	if not layer.shown:
+		RenderingServer.canvas_item_set_visible(layer.root, true)
+		layer.shown = true
+	if layer.alpha != global_alpha:
+		RenderingServer.canvas_item_set_modulate(layer.root, Color(1, 1, 1, global_alpha))
+		layer.alpha = global_alpha
+	if _clip == null:
+		_clip_box = RID()
+	_item = RID()  # sonraki çizimler bu kaydın üstünde kalsın
+
+
+## Kırpma alanındaki kayıtlı çizimler, o alanı kesen boş bir öğenin altında toplanır.
+func _clip_parent() -> RID:
+	if _clip_box == RID() or _clip_box_rect != _clip or _item != RID():
+		_item = RID()
+		_clip_box = _use(false, Transform2D.IDENTITY)
+		_clip_box_rect = _clip
+	return _clip_box
+
+
+func _record(draw):
+	var layer = Layer.new()
+	layer.root = RenderingServer.canvas_item_create()
+	layer.parent = _root
+	RenderingServer.canvas_item_set_parent(layer.root, _root)
+	var kept = [_root, _items, _orders, _used, _order, _held]
+	save()
+	_clip = null
+	_root = layer.root
+	_items = []
+	_orders = []
+	_used = 0
+	_order = 0
+	_held = []
+	_item = RID()
+	_t = Transform2D.IDENTITY
+	global_alpha = 1.0
+	_recording = true
+	draw.call(self)
+	_recording = false
+	restore()
+	layer.items = _items
+	layer.held = _held
+	_root = kept[0]
+	_items = kept[1]
+	_orders = kept[2]
+	_used = kept[3]
+	_order = kept[4]
+	_held = kept[5]
+	_item = RID()
+	return layer
+
+
 func free_items():
+	_layers.clear()
+	_live.clear()
+	_orders.clear()
 	for it in _items:
 		RenderingServer.free_rid(it)
 	_items.clear()
@@ -158,9 +308,13 @@ func _use(repeat: bool, xf: Transform2D) -> RID:
 		if _used == _items.size():
 			var fresh = RenderingServer.canvas_item_create()
 			RenderingServer.canvas_item_set_parent(fresh, _root)
-			RenderingServer.canvas_item_set_draw_index(fresh, _used)
 			_items.append(fresh)
+			_orders.append(-1)
 		_item = _items[_used]
+		if _orders[_used] != _order:
+			RenderingServer.canvas_item_set_draw_index(_item, _order)
+			_orders[_used] = _order
+		_order += 1
 		_used += 1
 		RenderingServer.canvas_item_set_default_texture_repeat(_item, RenderingServer.CANVAS_ITEM_TEXTURE_REPEAT_ENABLED if repeat else RenderingServer.CANVAS_ITEM_TEXTURE_REPEAT_DISABLED)
 		RenderingServer.canvas_item_set_clip(_item, _clip != null)
@@ -547,6 +701,7 @@ func _mesh(tris: PackedInt32Array, pts: PackedVector2Array, solid_count: int, xf
 		var t = fill_style.texture()
 		c = Color(1, 1, 1, global_alpha * fill_style.alpha)
 		tex = t.get_rid()
+		_held.append(t)
 	elif fill_style is Texture2D:
 		repeat = true
 		c = Color(1, 1, 1, global_alpha)
@@ -711,7 +866,14 @@ func fill_text(text, x, y):
 	var s = _spec(font)
 	var xf = _text_xform(text, x, y)
 	if fill_style is Grad:
-		_gradient_text(text, s, xf)
+		# şerit şerit basıldığı için pahalı; aynı yazı bir kez hazırlanır
+		var gr = fill_style
+		cached([text, font, text_align, text_baseline, gr.p0.y - y, gr.p1.y - y, gr.offs, gr.cols], x, y, func(c):
+			gr.p0.y -= y
+			gr.p1.y -= y
+			c._gradient_text(text, s, c._text_xform(text, 0, 0))
+			gr.p0.y += y
+			gr.p1.y += y)
 		return
 	var c = _solid(fill_style)
 	if c.a > 0.002:

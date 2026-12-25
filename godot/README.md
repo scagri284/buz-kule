@@ -29,10 +29,16 @@ godot --headless --path godot -s tests/run.gd
 
 Kayıt `user://save.json` dosyasındadır; web sürümünün kaydı buraya taşınmaz.
 
+## Çizim hızı
+
+Değişmeyen parçalar (kat gövdesi, düğme, kart) `Cv.cached(anahtar, x, y, çizim)` ile bir kez
+kaydedilir, sonraki karelerde yalnızca yeri değişir. Görünüşü etkileyen her değer anahtarda olmalı.
+
 ## Henüz bağlı olmayanlar
 
 - **Reklam ve ödeme:** hata ayıklama derlemesinde test penceresi açılır, yayın
   derlemesinde ödül vermeden "bağlı değil" der. Gerçek servisler `ads.gd` ve
   `purchases.gd` dosyalarına bağlanır.
-- **Paylaşım:** kart Resimler klasörüne PNG olarak kaydedilir; telefonun paylaş menüsü bağlı değil.
+- **Paylaşım:** Android 10 ve üstünde paylaş menüsü açılacak şekilde yazıldı, gerçek telefonda
+  henüz denenmedi. Menü açılamazsa ve bilgisayarda kart Resimler klasörüne kaydedilir. iOS bağlı değil.
 - **Dışa aktarma:** Android/iOS ayarları yapılmadı.

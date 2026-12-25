@@ -11,6 +11,10 @@ const DISPLAY = "'Bungee', Impact, sans-serif"
 ## ayrı bir DOM katmanı hizalama derdi çıkarmaz.
 ## Derin arktik gradyan perde + üstten yumuşak buz ışığı.
 static func veil(c: Cv, alpha = 0.86):
+	c.cached(["veil", alpha], 0, 0, _veil.bind(alpha))
+
+
+static func _veil(c: Cv, alpha):
 	var g = c.create_linear_gradient(0, 0, 0, Config.H)
 	g.add_color_stop(0, Cv.rgba(6, 16, 28, min(0.96, alpha)))
 	g.add_color_stop(0.5, Cv.rgba(8, 20, 34, min(0.96, alpha * 0.96)))
@@ -28,6 +32,10 @@ static func veil(c: Cv, alpha = 0.86):
 
 ## Buzlu cam kart bileşeni (gölge + üst parlama + kenar çizgisi).
 static func glass_card(c: Cv, x, y, w, h, o = {}):
+	c.cached(["card", w, h, o], x, y, _glass_card.bind(0, 0, w, h, o))
+
+
+static func _glass_card(c: Cv, x, y, w, h, o):
 	var radius = o.get("radius", 14)
 	var highlight = o.get("highlight", false)
 	var border = o.get("border", null)
@@ -68,12 +76,19 @@ static func glass_card(c: Cv, x, y, w, h, o = {}):
 ## accent: vurgulu buz/altın cam düğme
 ## danger: kırmızı tehlike/sıfırlama düğmesi
 static func button(c: Cv, regions, o = {}):
-	var x = o.get("x")
-	var y = o.get("y")
+	var look = o.duplicate()
+	for k in ["x", "y", "action"]:
+		look.erase(k)
+	c.cached(look, o.x, o.y, _button.bind(look))
+	regions.append({ "x": o.x, "y": o.y, "w": o.w, "h": o.h, "action": o.action })
+
+
+static func _button(c: Cv, o):
+	var x = 0
+	var y = 0
 	var w = o.get("w")
 	var h = o.get("h")
 	var label = o.get("label")
-	var action = o.get("action")
 	var primary = o.get("primary", false)
 	var accent = o.get("accent", false)
 	var danger = o.get("danger", false)
@@ -148,7 +163,6 @@ static func button(c: Cv, regions, o = {}):
 		c.fill_text(Util.s(badge), bx, by + 0.5)
 
 	c.restore()
-	regions.append({ "x": x, "y": y, "w": w, "h": h, "action": action })
 
 
 ## Modern açma/kapama anahtarı satırı.
@@ -200,8 +214,11 @@ static func blink():
 
 ## Buz Kristali simgesi (elmas şekli, küçük ekranlarda net okunur).
 static func draw_crystal_icon(c: Cv, x, y, r = 7):
+	c.cached(["crystal", r], x, y, _crystal_icon.bind(r))
+
+
+static func _crystal_icon(c: Cv, r):
 	c.save()
-	c.translate(x, y)
 
 	# Hafif dış ışıltı
 	c.fill_style = "rgba(126,242,255,0.22)"
@@ -1150,16 +1167,20 @@ static func draw_settings(c: Cv, o = {}):
 
 	var x = 36
 	var w = Config.W - 72
-	var y = Config.H * 0.22
+	var y = 132
 
 	# Onay kutusu açıkken arka plandaki düğmeler tıklanamasın
 	var target_regions = [] if confirm_wipe else regions
 
 	toggle(c, target_regions, { "x": x, "y": y, "w": w, "label": "Ses efektleri", "on": settings.sound, "action": "toggle:sound" })
-	y += 52
+	y += 48
 	toggle(c, target_regions, { "x": x, "y": y, "w": w, "label": "Müzik", "on": settings.music, "action": "toggle:music" })
-	y += 52
+	y += 48
 	toggle(c, target_regions, { "x": x, "y": y, "w": w, "label": "Titreşim", "on": settings.haptics, "action": "toggle:haptics" })
+	y += 48
+	toggle(c, target_regions, { "x": x, "y": y, "w": w, "label": "Ekran sarsıntısı", "on": settings.shake, "action": "toggle:shake" })
+	y += 48
+	toggle(c, target_regions, { "x": x, "y": y, "w": w, "label": "Parlama efektleri", "on": settings.flash, "action": "toggle:flash" })
 
 	if notice and (not confirm_wipe):
 		c.text_align = "center"
@@ -1297,6 +1318,14 @@ static var SHOP_TABS = [
 
 ## Tek bir mağaza kartının önizleme kutusu (karakter + eşya veya iz).
 static func draw_item_preview(c: Cv, x, y, w, h, item, character, rarity):
+	c.cached(["preview", w, h, rarity.color, rarity.bg], x, y, _preview_box.bind(0, 0, w, h, rarity))
+	if item.slot == Cosmetics.SLOTS.TRAIL:
+		CosmeticArt.draw_trail_preview(c, x + w / 2.0, y + h / 2.0, item.id, Util.now(), 1.05)
+	else:
+		Renderer.draw_character_preview(c, x + w / 2.0, y + h / 2.0 + 5, character.look, 1.32, false, { item.slot: item.id })
+
+
+static func _preview_box(c: Cv, x, y, w, h, rarity):
 	c.save()
 	var g = c.create_linear_gradient(0, y, 0, y + h)
 	g.add_color_stop(0, "rgba(12,28,46,0.92)")
@@ -1318,14 +1347,13 @@ static func draw_item_preview(c: Cv, x, y, w, h, item, character, rarity):
 	c.stroke()
 	c.restore()
 
-	if item.slot == Cosmetics.SLOTS.TRAIL:
-		CosmeticArt.draw_trail_preview(c, x + w / 2.0, y + h / 2.0, item.id, Util.now(), 1.05)
-	else:
-		Renderer.draw_character_preview(c, x + w / 2.0, y + h / 2.0 + 5, character.look, 1.32, false, { item.slot: item.id })
-
 
 ## Nadirlik etiketi (SIRADAN / NADİR / EFSANEVİ / ÖZEL PAKET).
 static func draw_rarity_tag(c: Cv, right_x, top_y, rarity):
+	c.cached(["rarity", rarity.label, rarity.color, rarity.bg], right_x, top_y, _rarity_tag.bind(0, 0, rarity))
+
+
+static func _rarity_tag(c: Cv, right_x, top_y, rarity):
 	c.save()
 	c.font = "700 10px " + Util.s(FONT)
 	var tw = c.measure_text(rarity.label).width

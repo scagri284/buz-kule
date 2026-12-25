@@ -64,18 +64,21 @@ func backdrop(theme, cam_y, intensity):
 	if alt_progress < 0.55:
 		var m_alpha = (1 - alt_progress / 0.55) * 0.24
 		var m_off = fmod(-cam_y * 0.04, 260)
-		c.fill_style = Cv.rgba(145, 205, 232, m_alpha)
-		c.begin_path()
-		c.move_to(Config.WALL, Config.H)
-		c.line_to(Config.WALL, Config.H - 155 + m_off * 0.4)
-		c.line_to(Config.WALL + 72, Config.H - 230 + m_off * 0.4)
-		c.line_to(Config.WALL + 148, Config.H - 172 + m_off * 0.4)
-		c.line_to(Config.W / 2.0 + 34, Config.H - 265 + m_off * 0.4)
-		c.line_to(Config.W - Config.WALL - 62, Config.H - 188 + m_off * 0.4)
-		c.line_to(Config.W - Config.WALL, Config.H - 220 + m_off * 0.4)
-		c.line_to(Config.W - Config.WALL, Config.H)
-		c.close_path()
-		c.fill()
+		c.global_alpha = m_alpha
+		c.cached("mountains", 0, m_off * 0.4, func(k):
+			k.fill_style = Cv.rgba(145, 205, 232, 1)
+			k.begin_path()
+			k.move_to(Config.WALL, Config.H + 110)
+			k.line_to(Config.WALL, Config.H - 155)
+			k.line_to(Config.WALL + 72, Config.H - 230)
+			k.line_to(Config.WALL + 148, Config.H - 172)
+			k.line_to(Config.W / 2.0 + 34, Config.H - 265)
+			k.line_to(Config.W - Config.WALL - 62, Config.H - 188)
+			k.line_to(Config.W - Config.WALL, Config.H - 220)
+			k.line_to(Config.W - Config.WALL, Config.H + 110)
+			k.close_path()
+			k.fill())
+		c.global_alpha = 1
 	# Orta irtifada yumuşak süzülen bulut şeritleri
 	if alt_progress > 0.12 and alt_progress < 0.85:
 		var cl_alpha = sin(min(1, (alt_progress - 0.12) / 0.73) * PI) * 0.14
@@ -101,49 +104,24 @@ func backdrop(theme, cam_y, intensity):
 		c.restore()
 
 	# Kenar sütunları ve yan gölgeleri
-	c.fill_style = "rgba(255,255,255,0.03)"
-	c.fill_rect(Config.WALL + 14, 0, 12, Config.H)
-	c.fill_rect(Config.W - Config.WALL - 26, 0, 12, Config.H)
-	c.fill_style = "rgba(0,0,0,0.18)"
-	c.fill_rect(Config.WALL + 26, 0, 5, Config.H)
-	c.fill_rect(Config.W - Config.WALL - 31, 0, 5, Config.H)
+	c.cached("columns", 0, 0, func(k):
+		k.fill_style = "rgba(255,255,255,0.03)"
+		k.fill_rect(Config.WALL + 14, 0, 12, Config.H)
+		k.fill_rect(Config.W - Config.WALL - 26, 0, 12, Config.H)
+		k.fill_style = "rgba(0,0,0,0.18)"
+		k.fill_rect(Config.WALL + 26, 0, 5, Config.H)
+		k.fill_rect(Config.W - Config.WALL - 31, 0, 5, Config.H))
 
 	var ay = -arch_step + arch_off
 	while ay < Config.H + arch_step:
-		# Ortada yüksek sivri kule penceresi + yumuşak iç gölge
-		var pw = 92
-		var ph = 112
-		var px = Config.W / 2.0 - pw / 2.0
-		c.begin_path()
-		c.move_to(px, ay + ph)
-		c.line_to(px, ay + 42)
-		c.arc(Config.W / 2.0, ay + 42, pw / 2.0, PI, 0)
-		c.line_to(px + pw, ay + ph)
-		c.close_path()
-		var wg = c.create_linear_gradient(0, ay, 0, ay + ph)
-		wg.add_color_stop(0, "rgba(0,0,0,0.22)")
-		wg.add_color_stop(0.65, "rgba(255,255,255,0.035)")
-		wg.add_color_stop(1, "rgba(255,255,255,0.06)")
-		c.fill_style = wg
-		c.fill()
-		c.stroke_style = "rgba(255,255,255,0.06)"
-		c.line_width = 1.2
-		c.stroke()
+		c.cached("window", 0, ay, _window)
 		ay += arch_step
 	c.restore()
 
 	# 3) Paralaks yıldız alanı
-	c.fill_style = Cv.rgba(255, 255, 255, 0.08 + intensity * 0.1)
-	var off = fmod(cam_y * 0.25, 60)
-	var gy = -60
-	while gy < Config.H + 60:
-		var gx = 0
-		while gx < Config.W:
-			var jx = fmod(gx * 37 + gy * 11, 43)
-			var jy = fmod(gx * 17 + gy * 29, 37)
-			c.fill_rect(gx + jx * 0.9, gy - off + jy * 0.8, 2, 2)
-			gx += 60
-		gy += 60
+	c.global_alpha = 0.08 + intensity * 0.1
+	c.cached("stars", 0, -fmod(cam_y * 0.25, 60), _stars)
+	c.global_alpha = 1
 
 	# 4) Bölgeye özgü yumuşak atmosfer parçacıkları (kar / kor / toz)
 	c.save()
@@ -162,6 +140,41 @@ func backdrop(theme, cam_y, intensity):
 		c.fill()
 	c.restore()
 
+## Ortada yüksek sivri kule penceresi + yumuşak iç gölge
+func _window(c):
+	var pw = 92
+	var ph = 112
+	var px = Config.W / 2.0 - pw / 2.0
+	c.begin_path()
+	c.move_to(px, ph)
+	c.line_to(px, 42)
+	c.arc(Config.W / 2.0, 42, pw / 2.0, PI, 0)
+	c.line_to(px + pw, ph)
+	c.close_path()
+	var wg = c.create_linear_gradient(0, 0, 0, ph)
+	wg.add_color_stop(0, "rgba(0,0,0,0.22)")
+	wg.add_color_stop(0.65, "rgba(255,255,255,0.035)")
+	wg.add_color_stop(1, "rgba(255,255,255,0.06)")
+	c.fill_style = wg
+	c.fill()
+	c.stroke_style = "rgba(255,255,255,0.06)"
+	c.line_width = 1.2
+	c.stroke()
+
+
+func _stars(c):
+	c.fill_style = "#ffffff"
+	var gy = -60
+	while gy < Config.H + 60:
+		var gx = 0
+		while gx < Config.W:
+			var jx = fmod(gx * 37 + gy * 11, 43)
+			var jy = fmod(gx * 17 + gy * 29, 37)
+			c.fill_rect(gx + jx * 0.9, gy + jy * 0.8, 2, 2)
+			gx += 60
+		gy += 60
+
+
 ## Kule içinde oyuncunun rekor katını gösteren canlı altın eşik çizgisi.
 func record_line(record_floor, broken, cam_y, mode = "classic"):
 	if (not record_floor) or record_floor <= 0:
@@ -174,20 +187,19 @@ func record_line(record_floor, broken, cam_y, mode = "classic"):
 	c.save()
 	var col = "#7ef5b5" if broken else "#ffd166"
 
-	# Hafif altın şerit parlaklığı
-	c.fill_style = "rgba(126,245,181,0.08)" if broken else "rgba(255,209,102,0.09)"
-	c.fill_rect(Config.WALL, y - 6, Config.W - Config.WALL * 2, 12)
-
-	# Kesikli rekor çizgisi
-	c.stroke_style = col
-	c.global_alpha = 0.78
-	c.line_width = 1.5
-	c.set_line_dash([7, 5])
-	c.begin_path()
-	c.move_to(Config.WALL + 2, y)
-	c.line_to(Config.W - Config.WALL - 2, y)
-	c.stroke()
-	c.set_line_dash([])
+	c.cached(["record", broken], 0, y, func(k):
+		# Hafif altın şerit parlaklığı
+		k.fill_style = "rgba(126,245,181,0.08)" if broken else "rgba(255,209,102,0.09)"
+		k.fill_rect(Config.WALL, -6, Config.W - Config.WALL * 2, 12)
+		# Kesikli rekor çizgisi
+		k.stroke_style = col
+		k.global_alpha = 0.78
+		k.line_width = 1.5
+		k.set_line_dash([7, 5])
+		k.begin_path()
+		k.move_to(Config.WALL + 2, 0)
+		k.line_to(Config.W - Config.WALL - 2, 0)
+		k.stroke())
 
 	# Sağ üstte net etiket
 	c.global_alpha = 0.95
@@ -208,30 +220,11 @@ func walls(theme, cam_y):
 	if Util.g(textures, "wall_pattern"):
 		var tile_h = 52
 		var off = fmod(fmod(-cam_y, tile_h) + tile_h, tile_h)
-		c.save()
-		c.translate(0, off - tile_h)
-		c.fill_style = textures.wall_pattern
-		c.fill_rect(0, 0, Config.WALL, Config.H + tile_h * 2)
-		c.fill_rect(Config.W - Config.WALL, 0, Config.WALL, Config.H + tile_h * 2)
-		c.restore()
-
-	# Duvarların iç kenar parlaması
-	c.fill_style = "rgba(255,255,255,.13)"
-	c.fill_rect(Config.WALL - 2, 0, 2, Config.H)
-	c.fill_rect(Config.W - Config.WALL, 0, 2, Config.H)
-
-	# Duvarların kule içine düşürdüğü yumuşak derinlik gölgesi (ambient occlusion)
-	var left_sh = c.create_linear_gradient(Config.WALL, 0, Config.WALL + 18, 0)
-	left_sh.add_color_stop(0, "rgba(0,0,0,0.42)")
-	left_sh.add_color_stop(1, "rgba(0,0,0,0)")
-	c.fill_style = left_sh
-	c.fill_rect(Config.WALL, 0, 18, Config.H)
-
-	var right_sh = c.create_linear_gradient(Config.W - Config.WALL, 0, Config.W - Config.WALL - 18, 0)
-	right_sh.add_color_stop(0, "rgba(0,0,0,0.42)")
-	right_sh.add_color_stop(1, "rgba(0,0,0,0)")
-	c.fill_style = right_sh
-	c.fill_rect(Config.W - Config.WALL - 18, 0, 18, Config.H)
+		c.cached("bricks", 0, off - tile_h, func(k):
+			k.fill_style = textures.wall_pattern
+			k.fill_rect(0, 0, Config.WALL, Config.H + tile_h * 2)
+			k.fill_rect(Config.W - Config.WALL, 0, Config.WALL, Config.H + tile_h * 2))
+	c.cached("wall-edges", 0, 0, _wall_edges)
 
 	# Duvarlara aralıklarla gömülü titreyen kule meşaleleri ve küçük buz sarkıtları
 	var now = Util.now() / 1000.0
@@ -274,6 +267,201 @@ func walls(theme, cam_y):
 		c.fill()
 	c.restore()
 
+func _wall_edges(c):
+	# Duvarların iç kenar parlaması
+	c.fill_style = "rgba(255,255,255,.13)"
+	c.fill_rect(Config.WALL - 2, 0, 2, Config.H)
+	c.fill_rect(Config.W - Config.WALL, 0, 2, Config.H)
+
+	# Duvarların kule içine düşürdüğü yumuşak derinlik gölgesi (ambient occlusion)
+	var left_sh = c.create_linear_gradient(Config.WALL, 0, Config.WALL + 18, 0)
+	left_sh.add_color_stop(0, "rgba(0,0,0,0.42)")
+	left_sh.add_color_stop(1, "rgba(0,0,0,0)")
+	c.fill_style = left_sh
+	c.fill_rect(Config.WALL, 0, 18, Config.H)
+
+	var right_sh = c.create_linear_gradient(Config.W - Config.WALL, 0, Config.W - Config.WALL - 18, 0)
+	right_sh.add_color_stop(0, "rgba(0,0,0,0.42)")
+	right_sh.add_color_stop(1, "rgba(0,0,0,0)")
+	c.fill_style = right_sh
+	c.fill_rect(Config.W - Config.WALL - 18, 0, 18, Config.H)
+
+
+func _ground(c):
+	var g_style = Config.floor_style_for(0)
+	c.fill_style = g_style.body
+	c.fill_rect(0, 0, Config.W, Config.H + 60)
+	# Zemin taş blok dokusu
+	if Util.g(textures, "ground_pattern"):
+		c.fill_style = textures.ground_pattern
+		c.fill_rect(0, 0, Config.W, Config.H + 60)
+	# Zemin üst ince kar/taş şeridi ve yumuşak alt gölge
+	c.fill_style = g_style.top[0]
+	c.fill_rect(0, 0, Config.W, 2.5)
+	c.fill_style = g_style.top[1]
+	c.fill_rect(0, 2.5, Config.W, 3.5)
+	var g_sh = c.create_linear_gradient(0, 6, 0, 24)
+	g_sh.add_color_stop(0, "rgba(0,0,0,0.34)")
+	g_sh.add_color_stop(1, "rgba(0,0,0,0)")
+	c.fill_style = g_sh
+	c.fill_rect(0, 6, Config.W, 18)
+
+	c.fill_style = "rgba(219,238,247,.38)"
+	c.font = "600 13px 'Barlow Condensed', 'Arial Narrow', sans-serif"
+	c.text_align = "center"
+	c.fill_text("HIZLAN, SONRA ZIPLA", Config.W / 2.0, 36)
+
+
+## Katın gövdesi; sol üst köşesi (0, 0).
+func _floor_body(c, f, urgent):
+	var h = 13
+	# Platformun arka plana düşürdüğü yumuşak derinlik gölgesi
+	c.fill_style = "rgba(0,0,0,0.34)"
+	round_rect(c, 3, 6, f.w, h + 2, 4)
+	c.fill()
+	c.fill_style = "rgba(0,0,0,0.16)"
+	round_rect(c, 6, 10, f.w - 2, h, 5)
+	c.fill()
+
+	if f.kind == "spring":
+		# Yaylı Buz: parlak altın-turkuaz şerit ve yukarı oklar
+		c.fill_style = "#1b4965"
+		c.fill_rect(0, 0, f.w, h)
+		var sg = c.create_linear_gradient(0, 0, 0, 7)
+		sg.add_color_stop(0, "#fff3b0")
+		sg.add_color_stop(0.5, "#ffd166")
+		sg.add_color_stop(1, "#ff9f1c")
+		c.fill_style = sg
+		c.fill_rect(0, 0, f.w, 7)
+		c.fill_style = "rgba(0,0,0,.35)"
+		c.fill_rect(0, h - 3, f.w, 3)
+
+		# Yukarı fırlatma işaretleri
+		c.fill_style = "#102438"
+		var count = max(2, int(floor(f.w / 34.0)))
+		for i in range(count):
+			var ax = (i + 0.5) * f.w / float(count)
+			c.begin_path()
+			c.move_to(ax, 1.5)
+			c.line_to(ax + 4, 6)
+			c.line_to(ax - 4, 6)
+			c.close_path()
+			c.fill()
+	elif f.kind == "cracked":
+		# Çatlak Buz: açık kırılgan buz rengi + kristal doku + belirgin çatlak çizgileri
+		c.fill_style = "#5a3240" if urgent else "#2d5d7b"
+		c.fill_rect(0, 0, f.w, h)
+		c.fill_style = "#ffccd5" if urgent else "#e0f7ff"
+		c.fill_rect(0, 0, f.w, 6)
+		if Util.g(textures, "ice_pattern"):
+			c.save()
+			c.translate(0, 0)
+			c.fill_style = textures.ice_pattern
+			c.fill_rect(0, 0, f.w, h - 2)
+			c.restore()
+		c.fill_style = "rgba(0,0,0,.35)"
+		c.fill_rect(0, h - 3, f.w, 3)
+
+		# Zikzak çatlak çizgileri
+		c.stroke_style = "#ff5a5f" if urgent else "#0b2545"
+		c.line_width = 1.4
+		c.begin_path()
+		var segs = max(2, int(floor(f.w / 32.0)))
+		for i in range(1, segs + 1):
+			var cx = i * f.w / float(segs + 1)
+			c.move_to(cx - 4, 0)
+			c.line_to(cx + 2, 5)
+			c.line_to(cx - 2, h - 1)
+		c.stroke()
+	elif f.kind == "moving":
+		# Kayar Kat: mor-mavi metalik ray + kristal doku ve kenar yön işaretleri
+		c.fill_style = "#3c366b"
+		c.fill_rect(0, 0, f.w, h)
+		var mg = c.create_linear_gradient(0, 0, 0, 6)
+		mg.add_color_stop(0, "#e2dcff")
+		mg.add_color_stop(1, "#9b8afb")
+		c.fill_style = mg
+		c.fill_rect(0, 0, f.w, 6)
+		if Util.g(textures, "ice_pattern"):
+			c.save()
+			c.translate(0, 0)
+			c.fill_style = textures.ice_pattern
+			c.fill_rect(0, 0, f.w, h - 2)
+			c.restore()
+		c.fill_style = "rgba(0,0,0,.40)"
+		c.fill_rect(0, h - 3, f.w, 3)
+
+		# Yan ok noktaları
+		c.fill_style = "#ffffff"
+		c.fill_rect(4, 2, 4, 2)
+		c.fill_rect(f.w - 8, 2, 4, 2)
+	else:
+		# Her 15 katta bir değişen taban malzemesi (Kaya → Ahşap → Buz → Kristal → Çelik → Obsidyen → Mermer)
+		var st = Config.floor_style_for(f.n)
+		c.fill_style = st.body
+		c.fill_rect(0, 0, f.w, h)
+
+		var g = c.create_linear_gradient(0, 0, 0, h)
+		g.add_color_stop(0, st.top[0])
+		g.add_color_stop(0.35, st.top[1])
+		g.add_color_stop(1, st.top[2])
+		c.fill_style = g
+		c.fill_rect(0, 0, f.w, 6)
+
+		# Malzemeye özel prosedürel yüzey dokusu
+		var pat = Util.g(textures, "stone_pattern") if st.id == "stone" or st.id == "obsidian" else (Util.g(textures, "wood_pattern") if st.id == "wood" else (Util.g(textures, "steel_pattern") if st.id == "steel" else Util.g(textures, "ice_pattern")))
+		if pat:
+			c.save()
+			c.translate(0, 0)
+			c.fill_style = pat
+			c.fill_rect(0, 0, f.w, h - 2)
+			c.restore()
+
+		# Üst kenarda ince ışık şeridi
+		c.fill_style = "rgba(255,130,80,0.30)" if st.id == "obsidian" else "rgba(255,255,255,0.36)"
+		c.fill_rect(1, 0, f.w - 2, 1.4)
+
+		c.fill_style = "rgba(0,0,0,.40)"
+		c.fill_rect(0, h - 3, f.w, 3)
+
+		# Malzemeye özgü küçük ayırt edici detaylar
+		if st.id == "wood":
+			# Kalas uçlarında küçük çivi başları
+			c.fill_style = "#2b1b10"
+			c.fill_rect(6, 4, 2.2, 2.2)
+			c.fill_rect(f.w - 8.2, 4, 2.2, 2.2)
+		elif st.id == "steel":
+			# Perçin noktaları
+			c.fill_style = "rgba(225,245,255,0.65)"
+			var rx = 8
+			while rx < f.w - 6:
+				c.fill_rect(rx, 7.5, 2, 2)
+				rx += 22
+		elif st.id == "obsidian":
+			# Alt kenarda parlayan kızıl kor şeridi
+			c.fill_style = "rgba(255,107,53,0.75)"
+			c.fill_rect(6, h - 2.2, f.w - 12, 1.8)
+		elif st.id == "marble":
+			# Altın şerit süsü
+			c.fill_style = "rgba(255,209,102,0.85)"
+			c.fill_rect(2, 5.5, f.w - 4, 1.6)
+		elif st.id == "ice" or st.id == "crystal":
+			# Alt kenarda ince buz/kristal sarkıtları
+			c.fill_style = st.top[2]
+			c.global_alpha = 0.58
+			var icicles = min(4, int(floor(f.w / 36.0)))
+			for i in range(icicles):
+				var ix = 14 + (f.n * 29 + i * 37) % max(8, int(floor(f.w - 28)))
+				var il = 3 + (f.n + i) % 4
+				c.begin_path()
+				c.move_to(ix - 2.5, h)
+				c.line_to(ix, h + il)
+				c.line_to(ix + 2.5, h)
+				c.close_path()
+				c.fill()
+			c.global_alpha = 1
+
+
 func floors(tower, theme, cam_y):
 	var c = ctx
 	for f in tower.floors:
@@ -284,31 +472,7 @@ func floors(tower, theme, cam_y):
 			continue
 
 		if f.ground:
-			var g_style = Config.floor_style_for(0)
-			c.fill_style = g_style.body
-			c.fill_rect(0, y, Config.W, Config.H - y + 60)
-			# Zemin taş blok dokusu
-			if Util.g(textures, "ground_pattern"):
-				c.save()
-				c.translate(0, y)
-				c.fill_style = textures.ground_pattern
-				c.fill_rect(0, 0, Config.W, Config.H - y + 60)
-				c.restore()
-			# Zemin üst ince kar/taş şeridi ve yumuşak alt gölge
-			c.fill_style = g_style.top[0]
-			c.fill_rect(0, y, Config.W, 2.5)
-			c.fill_style = g_style.top[1]
-			c.fill_rect(0, y + 2.5, Config.W, 3.5)
-			var g_sh = c.create_linear_gradient(0, y + 6, 0, y + 24)
-			g_sh.add_color_stop(0, "rgba(0,0,0,0.34)")
-			g_sh.add_color_stop(1, "rgba(0,0,0,0)")
-			c.fill_style = g_sh
-			c.fill_rect(0, y + 6, Config.W, 18)
-
-			c.fill_style = "rgba(219,238,247,.38)"
-			c.font = "600 13px 'Barlow Condensed', 'Arial Narrow', sans-serif"
-			c.text_align = "center"
-			c.fill_text("HIZLAN, SONRA ZIPLA", Config.W / 2.0, y + 36)
+			c.cached("ground", 0, y, _ground)
 			continue
 
 		var h = 13
@@ -317,152 +481,8 @@ func floors(tower, theme, cam_y):
 		var fx = f.x + shake_x
 		var fy = y + bounce_y
 
-		# Platformun arka plana düşürdüğü yumuşak derinlik gölgesi
-		c.fill_style = "rgba(0,0,0,0.34)"
-		round_rect(c, fx + 3, fy + 6, f.w, h + 2, 4)
-		c.fill()
-		c.fill_style = "rgba(0,0,0,0.16)"
-		round_rect(c, fx + 6, fy + 10, f.w - 2, h, 5)
-		c.fill()
-
-		if f.kind == "spring":
-			# Yaylı Buz: parlak altın-turkuaz şerit ve yukarı oklar
-			c.fill_style = "#1b4965"
-			c.fill_rect(fx, fy, f.w, h)
-			var sg = c.create_linear_gradient(0, fy, 0, fy + 7)
-			sg.add_color_stop(0, "#fff3b0")
-			sg.add_color_stop(0.5, "#ffd166")
-			sg.add_color_stop(1, "#ff9f1c")
-			c.fill_style = sg
-			c.fill_rect(fx, fy, f.w, 7)
-			c.fill_style = "rgba(0,0,0,.35)"
-			c.fill_rect(fx, fy + h - 3, f.w, 3)
-
-			# Yukarı fırlatma işaretleri
-			c.fill_style = "#102438"
-			var count = max(2, int(floor(f.w / 34.0)))
-			for i in range(count):
-				var ax = fx + (i + 0.5) * f.w / float(count)
-				c.begin_path()
-				c.move_to(ax, fy + 1.5)
-				c.line_to(ax + 4, fy + 6)
-				c.line_to(ax - 4, fy + 6)
-				c.close_path()
-				c.fill()
-		elif f.kind == "cracked":
-			# Çatlak Buz: açık kırılgan buz rengi + kristal doku + belirgin çatlak çizgileri
-			var urgency = 1 - f.crack_timer / 38.0 if f.cracking else 0
-			c.fill_style = "#5a3240" if urgency > 0.5 else "#2d5d7b"
-			c.fill_rect(fx, fy, f.w, h)
-			c.fill_style = "#ffccd5" if urgency > 0.5 else "#e0f7ff"
-			c.fill_rect(fx, fy, f.w, 6)
-			if Util.g(textures, "ice_pattern"):
-				c.save()
-				c.translate(fx, fy)
-				c.fill_style = textures.ice_pattern
-				c.fill_rect(0, 0, f.w, h - 2)
-				c.restore()
-			c.fill_style = "rgba(0,0,0,.35)"
-			c.fill_rect(fx, fy + h - 3, f.w, 3)
-
-			# Zikzak çatlak çizgileri
-			c.stroke_style = "#ff5a5f" if urgency > 0.5 else "#0b2545"
-			c.line_width = 1.4
-			c.begin_path()
-			var segs = max(2, int(floor(f.w / 32.0)))
-			for i in range(1, segs + 1):
-				var cx = fx + i * f.w / float(segs + 1)
-				c.move_to(cx - 4, fy)
-				c.line_to(cx + 2, fy + 5)
-				c.line_to(cx - 2, fy + h - 1)
-			c.stroke()
-		elif f.kind == "moving":
-			# Kayar Kat: mor-mavi metalik ray + kristal doku ve kenar yön işaretleri
-			c.fill_style = "#3c366b"
-			c.fill_rect(fx, fy, f.w, h)
-			var mg = c.create_linear_gradient(0, fy, 0, fy + 6)
-			mg.add_color_stop(0, "#e2dcff")
-			mg.add_color_stop(1, "#9b8afb")
-			c.fill_style = mg
-			c.fill_rect(fx, fy, f.w, 6)
-			if Util.g(textures, "ice_pattern"):
-				c.save()
-				c.translate(fx, fy)
-				c.fill_style = textures.ice_pattern
-				c.fill_rect(0, 0, f.w, h - 2)
-				c.restore()
-			c.fill_style = "rgba(0,0,0,.40)"
-			c.fill_rect(fx, fy + h - 3, f.w, 3)
-
-			# Yan ok noktaları
-			c.fill_style = "#ffffff"
-			c.fill_rect(fx + 4, fy + 2, 4, 2)
-			c.fill_rect(fx + f.w - 8, fy + 2, 4, 2)
-		else:
-			# Her 15 katta bir değişen taban malzemesi (Kaya → Ahşap → Buz → Kristal → Çelik → Obsidyen → Mermer)
-			var st = Config.floor_style_for(f.n)
-			c.fill_style = st.body
-			c.fill_rect(fx, fy, f.w, h)
-
-			var g = c.create_linear_gradient(0, fy, 0, fy + h)
-			g.add_color_stop(0, st.top[0])
-			g.add_color_stop(0.35, st.top[1])
-			g.add_color_stop(1, st.top[2])
-			c.fill_style = g
-			c.fill_rect(fx, fy, f.w, 6)
-
-			# Malzemeye özel prosedürel yüzey dokusu
-			var pat = Util.g(textures, "stone_pattern") if st.id == "stone" or st.id == "obsidian" else (Util.g(textures, "wood_pattern") if st.id == "wood" else (Util.g(textures, "steel_pattern") if st.id == "steel" else Util.g(textures, "ice_pattern")))
-			if pat:
-				c.save()
-				c.translate(fx, fy)
-				c.fill_style = pat
-				c.fill_rect(0, 0, f.w, h - 2)
-				c.restore()
-
-			# Üst kenarda ince ışık şeridi
-			c.fill_style = "rgba(255,130,80,0.30)" if st.id == "obsidian" else "rgba(255,255,255,0.36)"
-			c.fill_rect(fx + 1, fy, f.w - 2, 1.4)
-
-			c.fill_style = "rgba(0,0,0,.40)"
-			c.fill_rect(fx, fy + h - 3, f.w, 3)
-
-			# Malzemeye özgü küçük ayırt edici detaylar
-			if st.id == "wood":
-				# Kalas uçlarında küçük çivi başları
-				c.fill_style = "#2b1b10"
-				c.fill_rect(fx + 6, fy + 4, 2.2, 2.2)
-				c.fill_rect(fx + f.w - 8.2, fy + 4, 2.2, 2.2)
-			elif st.id == "steel":
-				# Perçin noktaları
-				c.fill_style = "rgba(225,245,255,0.65)"
-				var rx = fx + 8
-				while rx < fx + f.w - 6:
-					c.fill_rect(rx, fy + 7.5, 2, 2)
-					rx += 22
-			elif st.id == "obsidian":
-				# Alt kenarda parlayan kızıl kor şeridi
-				c.fill_style = "rgba(255,107,53,0.75)"
-				c.fill_rect(fx + 6, fy + h - 2.2, f.w - 12, 1.8)
-			elif st.id == "marble":
-				# Altın şerit süsü
-				c.fill_style = "rgba(255,209,102,0.85)"
-				c.fill_rect(fx + 2, fy + 5.5, f.w - 4, 1.6)
-			elif st.id == "ice" or st.id == "crystal":
-				# Alt kenarda ince buz/kristal sarkıtları
-				c.fill_style = st.top[2]
-				c.global_alpha = 0.58
-				var icicles = min(4, int(floor(f.w / 36.0)))
-				for i in range(icicles):
-					var ix = fx + 14 + (f.n * 29 + i * 37) % max(8, int(floor(f.w - 28)))
-					var il = 3 + (f.n + i) % 4
-					c.begin_path()
-					c.move_to(ix - 2.5, fy + h)
-					c.line_to(ix, fy + h + il)
-					c.line_to(ix + 2.5, fy + h)
-					c.close_path()
-					c.fill()
-				c.global_alpha = 1
+		var urgent = f.kind == "cracked" and f.cracking and 1 - f.crack_timer / 38.0 > 0.5
+		c.cached([f.n, f.kind, f.w, urgent], fx, fy, _floor_body.bind(f, urgent))
 
 		if Util.g(f, "safe_continue"):
 			# Devam etme sonrası güvenli geniş kat parlaması
@@ -530,15 +550,18 @@ func floors(tower, theme, cam_y):
 				continue
 
 			# Kavis rehber çizgisi (çok hafif altın nokta çizgi)
-			c.save()
-			c.stroke_style = "rgba(255,215,0,0.18)"
-			c.line_width = 1.2
-			c.set_line_dash([4, 5])
-			c.begin_path()
-			c.move_to(arc.items[0].x, arc.items[0].y - cam_y)
-			c.quadratic_curve_to(arc.items[1].x, arc.items[1].y - cam_y - 12, arc.items[2].x, arc.items[2].y - cam_y)
-			c.stroke()
-			c.restore()
+			var a0 = arc.items[0]
+			var a1 = arc.items[1]
+			var a2 = arc.items[2]
+			var bend = [a1.x - a0.x, a1.y - a0.y - 12, a2.x - a0.x, a2.y - a0.y]
+			c.cached(bend, a0.x, a0.y - cam_y, func(k):
+				k.stroke_style = "rgba(255,215,0,0.18)"
+				k.line_width = 1.2
+				k.set_line_dash([4, 5])
+				k.begin_path()
+				k.move_to(0, 0)
+				k.quadratic_curve_to(bend[0], bend[1], bend[2], bend[3])
+				k.stroke())
 
 			for p in arc.items:
 				if not p.collected:
@@ -994,11 +1017,12 @@ func portals(tower, cam_y):
 	c.restore()
 
 ## 10+ kat combo'da ekranın yan kenarlarında parlayan Coşku (Fever) aurası.
-func fever_aura(active, color = "#ffd98a"):
+## steady: parlama kapalıysa aura yanıp sönmeden sabit durur.
+func fever_aura(active, color = "#ffd98a", steady = false):
 	if not active:
 		return
 	var c = ctx
-	var pulse = 0.55 + sin(Util.now() / 160.0) * 0.3
+	var pulse = 0.55 if steady else 0.55 + sin(Util.now() / 160.0) * 0.3
 	c.save()
 	var lg = c.create_linear_gradient(Config.WALL, 0, Config.WALL + 36, 0)
 	lg.add_color_stop(0, color)
@@ -1134,6 +1158,32 @@ func falcon(falcon, cam_y):
 ## Alttan yükselen yumuşak, belirgin buz sisi bulutları.
 ## İlk 10 katta alçak ve sakin durur; ekran kaymaya başladığında hızla birlikte
 ## kabaran, katmanlı ve doğal görünümlü soğuk sis kütlesine dönüşür.
+## Tek sis bulutu, merkezi (0, 0).
+func _fog(c, front, pushed, intensity, rx, ry):
+	c.scale(1, ry / float(rx))
+	var fog = c.create_radial_gradient(0, 0, 3 if front else 4, 0, 0, rx)
+	if front and pushed:
+		fog.add_color_stop(0, "rgba(255,222,145,0.40)")
+		fog.add_color_stop(0.5, "rgba(255,165,70,0.18)")
+		fog.add_color_stop(1, "rgba(255,130,40,0)")
+	elif front:
+		fog.add_color_stop(0, Cv.rgba(210, 248, 255, 0.46 * intensity))
+		fog.add_color_stop(0.5, Cv.rgba(130, 220, 245, 0.22 * intensity))
+		fog.add_color_stop(1, "rgba(18,58,82,0)")
+	elif pushed:
+		fog.add_color_stop(0, "rgba(255,175,80,0.30)")
+		fog.add_color_stop(0.55, "rgba(210,115,40,0.14)")
+		fog.add_color_stop(1, "rgba(40,18,6,0)")
+	else:
+		fog.add_color_stop(0, Cv.rgba(110, 208, 240, 0.36 * intensity))
+		fog.add_color_stop(0.55, Cv.rgba(56, 146, 188, 0.18 * intensity))
+		fog.add_color_stop(1, "rgba(6,24,40,0)")
+	c.fill_style = fog
+	c.begin_path()
+	c.arc(0, 0, rx, 0, PI * 2)
+	c.fill()
+
+
 func danger_band(scroll_speed = 0, storm_push_timer = 0):
 	var c = ctx
 	var now = Util.now() / 1000.0
@@ -1166,30 +1216,14 @@ func danger_band(scroll_speed = 0, storm_push_timer = 0):
 
 	# 2) Arka sis katmanı (geniş, yavaş süzülen soğuk mavi bulutlar)
 	var span = Config.W - Config.WALL * 2 + 160
+	var thick = snappedf(intensity, 0.02)  # yakın yoğunluklar aynı hazır bulutu paylaşır
 	for i in range(6):
 		var cx = Config.WALL - 80 + fmod(fmod(i * 94 + now * 16, span) + span, span)
 		var cy = Config.H - band_h * 0.42 - i % 2 * 10 + sin(now * 1.1 + i * 1.3) * 4
 		var rx = 74 + i % 3 * 20
 		var ry = 30 + i % 2 * 10
 
-		c.save()
-		c.translate(cx, cy)
-		c.scale(1, ry / float(rx))
-		# Gradyan (0, 0) merkezli olmalı ki translate(cx, cy) sonrası tam bulutun ortasında kalsın
-		var back_fog = c.create_radial_gradient(0, 0, 4, 0, 0, rx)
-		if pushed:
-			back_fog.add_color_stop(0, "rgba(255,175,80,0.30)")
-			back_fog.add_color_stop(0.55, "rgba(210,115,40,0.14)")
-			back_fog.add_color_stop(1, "rgba(40,18,6,0)")
-		else:
-			back_fog.add_color_stop(0, Cv.rgba(110, 208, 240, 0.36 * intensity))
-			back_fog.add_color_stop(0.55, Cv.rgba(56, 146, 188, 0.18 * intensity))
-			back_fog.add_color_stop(1, "rgba(6,24,40,0)")
-		c.fill_style = back_fog
-		c.begin_path()
-		c.arc(0, 0, rx, 0, PI * 2)
-		c.fill()
-		c.restore()
+		c.cached(["fog", false, pushed, thick, rx, ry], cx, cy, _fog.bind(false, pushed, thick, rx, ry))
 
 	# 3) Ön parlak sis bulutları (daha açık buz beyazı-turkuaz, ters yönde akış)
 	for i in range(7):
@@ -1198,23 +1232,7 @@ func danger_band(scroll_speed = 0, storm_push_timer = 0):
 		var rx = 62 + i % 3 * 16
 		var ry = 24 + i % 2 * 8
 
-		c.save()
-		c.translate(cx, cy)
-		c.scale(1, ry / float(rx))
-		var front_fog = c.create_radial_gradient(0, 0, 3, 0, 0, rx)
-		if pushed:
-			front_fog.add_color_stop(0, "rgba(255,222,145,0.40)")
-			front_fog.add_color_stop(0.5, "rgba(255,165,70,0.18)")
-			front_fog.add_color_stop(1, "rgba(255,130,40,0)")
-		else:
-			front_fog.add_color_stop(0, Cv.rgba(210, 248, 255, 0.46 * intensity))
-			front_fog.add_color_stop(0.5, Cv.rgba(130, 220, 245, 0.22 * intensity))
-			front_fog.add_color_stop(1, "rgba(18,58,82,0)")
-		c.fill_style = front_fog
-		c.begin_path()
-		c.arc(0, 0, rx, 0, PI * 2)
-		c.fill()
-		c.restore()
+		c.cached(["fog", true, pushed, thick, rx, ry], cx, cy, _fog.bind(true, pushed, thick, rx, ry))
 
 	# 4) Alt kenarda net buzlu parlama (ve aktifken hafif nabız atan tehlike ışıltısı)
 	var pulse = 0.78 + sin(now * 4) * 0.22
@@ -1306,8 +1324,13 @@ static func draw_pickup(c: Cv, p, cam_y, floor_screen_y = null):
 	c.arc(0, 0, r + 3.8, 0, PI * 2)
 	c.fill()
 
-	# Sikke alt gölge kenarı (3D kalınlık hissi)
 	c.scale(spin, 1)
+	c.cached(["coin", is_gold, r], 0, 0, _coin_face.bind(is_gold, r))
+	c.restore()
+
+
+static func _coin_face(c, is_gold, r):
+	# Sikke alt gölge kenarı (3D kalınlık hissi)
 	c.fill_style = "#b87400" if is_gold else "#2e6d85"
 	c.begin_path()
 	c.arc(1.2, 1.4, r, 0, PI * 2)
@@ -1344,8 +1367,6 @@ static func draw_pickup(c: Cv, p, cam_y, floor_screen_y = null):
 	c.begin_path()
 	c.arc(0, 0, r, 0, PI * 2)
 	c.stroke()
-
-	c.restore()
 
 
 ## Karakter ve mağaza önizlemesi için sabit duran çizim.

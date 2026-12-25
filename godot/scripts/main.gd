@@ -562,7 +562,8 @@ func do_action(action):
 
 func render(alpha):
 	var c = renderer.ctx
-	renderer.begin(world.shake)
+	var effects = Store.settings()
+	renderer.begin(world.shake if effects.shake else 0)
 
 	renderer.backdrop(world.theme, world.cam_y, world.intensity)
 	renderer.walls(world.theme, world.cam_y)
@@ -591,8 +592,9 @@ func render(alpha):
 			"opening_quote": world.opening_quote if screen == "game" and world.state == World.STATE.PLAY else null,
 		})
 	renderer.danger_band(world.scroll_speed, world.storm_push_timer)
-	renderer.fever_aura(screen == "game" and world.state == World.STATE.PLAY and world.fever, world.combo.color)
-	renderer.screen_flash(world.flash)
+	renderer.fever_aura(screen == "game" and world.state == World.STATE.PLAY and world.fever, world.combo.color, not effects.flash)
+	if effects.flash:
+		renderer.screen_flash(world.flash)
 	renderer.popups(world.popups)
 
 	regions = []
@@ -1013,7 +1015,10 @@ func do_share():
 		"daily_date": world.daily_date,
 		"rank": Store.current_rank(),
 	})
-	share_state = { "ok": res.ok, "text": "Kart kaydedildi: " + res.folder if res.ok else "Kart kaydedilemedi" }
+	if res.has("shared"):
+		share_state = { "ok": true, "text": "Paylaş menüsü açıldı" }
+	else:
+		share_state = { "ok": res.ok, "text": "Kart kaydedildi: " + res.folder if res.ok else "Kart kaydedilemedi" }
 
 
 # ---------- girdi ----------
@@ -1102,6 +1107,7 @@ func step():
 func _draw():
 	cv.begin_frame(get_canvas_item(), get_viewport().get_final_transform().get_scale().x)
 	render(clampf(acc / STEP, 0.0, 1.0))
+	cv.end_frame()
 
 
 # ---------- açılış ve kapanış ----------

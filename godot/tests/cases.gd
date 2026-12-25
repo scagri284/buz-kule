@@ -1659,6 +1659,20 @@ static func t68():
 	equal(Util.g(fin2, "rank_crystals"), 0, "aynı rütbe ödülü ikinci kez verilmemeli")
 
 
+# sarsıntı ve parlama ayarı olmayan eski kayıt, ikisi de açık olarak yüklenir ve kapatılabilir
+static func t69():
+	var old_path = Store.path
+	Store.path = ""
+	Store.load_text(JSON.stringify({ "settings": { "sound": false, "music": true, "haptics": true } }))
+	equal(Store.settings().sound, false, "eski ayar korunmalı")
+	equal(Store.settings().shake, true)
+	equal(Store.settings().flash, true)
+	Store.set_setting("shake", false)
+	equal(Store.settings().shake, false)
+	Store.load_text("")
+	Store.path = old_path
+
+
 static func all():
 	return [
 		["yatay hız zıplama yüksekliğine dönüşür", t01],
@@ -1729,4 +1743,5 @@ static func all():
 		["Buz Mıknatısı yakındaki coin ve altınları oyuncuya çekip toplar", t66],
 		["Buz Şahini 75. katta doğar, geçerken altın yağmuru bırakır", t67],
 		["Tırmanıcı Rütbesi toplam kata göre yükselir ve rütbe ödülü yalnızca bir kez ödenir", t68],
+		["sarsıntı ve parlama ayarı olmayan eski kayıt, ikisi de açık olarak yüklenir ve kapatılabilir", t69],
 	]

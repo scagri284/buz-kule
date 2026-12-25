@@ -6,6 +6,10 @@ const FONT = "'Barlow Condensed', 'Arial Narrow', sans-serif"
 
 ## Buzlu yarı saydam HUD kartı.
 static func hud_card(c: Cv, x, y, w, h, stroke = "rgba(168,229,240,0.20)"):
+	c.cached(["hud", w, h, stroke], x, y, _hud_card.bind(0, 0, w, h, stroke))
+
+
+static func _hud_card(c: Cv, x, y, w, h, stroke):
 	c.save()
 	var g = c.create_linear_gradient(0, y, 0, y + h)
 	g.add_color_stop(0, "rgba(14,32,50,0.72)")

@@ -10,6 +10,8 @@ static var DEFAULTS = {
 		"sound": true,
 		"music": true,
 		"haptics": true,
+		"shake": true,  # ekran sarsıntısı
+		"flash": true,  # ekran parlamaları
 	},
 	"stats": {
 		"runs": 0,
