@@ -141,6 +141,8 @@ var _item := RID()
 var _item_t := Transform2D.IDENTITY
 var _item_repeat := false
 var _item_clip = null
+var _pass := RID()
+var _pass_frame := -1
 
 
 # ---------- kare başı / sonu ----------
@@ -179,6 +181,8 @@ func begin_frame(root, pixel_scale = 1.0):
 
 ## Bu karede kullanılmayan kayıtlı çizimleri gizler. Kare bitince çağrılır.
 func end_frame():
+	if _pass != RID():
+		RenderingServer.canvas_item_set_visible(_pass, _pass_frame == _frame)
 	var now = []
 	for l in _live:
 		if l.frame == _frame:
@@ -285,7 +289,27 @@ func _record(draw):
 	return layer
 
 
+## O ana kadar çizilen ekranı okuyup değiştiren tam kaplama gölgelendirici. Karede bir kez.
+func screen_pass(material: Material, rect: Rect2):
+	if _pass == RID():
+		_pass = RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(_pass, _root)
+	RenderingServer.canvas_item_clear(_pass)
+	RenderingServer.canvas_item_set_material(_pass, material.get_rid())
+	RenderingServer.canvas_item_set_draw_index(_pass, _order)
+	RenderingServer.canvas_item_set_transform(_pass, _t)
+	var a := rect.position
+	var b := rect.end
+	RenderingServer.canvas_item_add_polygon(_pass, PackedVector2Array([a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]), PackedColorArray([Color.WHITE]), PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]))
+	_order += 1
+	_pass_frame = _frame
+	_item = RID()
+
+
 func free_items():
+	if _pass != RID():
+		RenderingServer.free_rid(_pass)
+		_pass = RID()
 	_layers.clear()
 	_live.clear()
 	_orders.clear()
@@ -298,6 +322,8 @@ func free_items():
 
 func _notification(what):
 	if what == NOTIFICATION_PREDELETE:
+		if _pass != RID():
+			RenderingServer.free_rid(_pass)
 		for it in _items:
 			RenderingServer.free_rid(it)
 
@@ -308,6 +334,7 @@ func _use(repeat: bool, xf: Transform2D) -> RID:
 		if _used == _items.size():
 			var fresh = RenderingServer.canvas_item_create()
 			RenderingServer.canvas_item_set_parent(fresh, _root)
+			RenderingServer.canvas_item_set_default_texture_filter(fresh, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS)
 			_items.append(fresh)
 			_orders.append(-1)
 		_item = _items[_used]
@@ -742,6 +769,38 @@ func draw_sprite(tex: Texture2D, src: Rect2, x: float, y: float):
 	RenderingServer.canvas_item_add_texture_rect_region(item, Rect2(x, y, src.size.x, src.size.y), tex.get_rid(), src, Color(1, 1, 1, global_alpha))
 
 
+## Dokunun src parçasını dst alanına, verilen renkle çarparak basar.
+func draw_tinted(tex: Texture2D, dst: Rect2, src: Rect2, tint: Color, repeat = false):
+	tint.a *= global_alpha
+	if tint.a <= 0.002:
+		return
+	_held.append(tex)
+	RenderingServer.canvas_item_add_texture_rect_region(_use(repeat, _t), dst, tex.get_rid(), src, tint)
+
+
+## Üst kenarı verilen noktalardan geçen, bottom'a kadar inen düz renkli şekil.
+func fill_ridge(top: PackedVector2Array, bottom: float, color: Color):
+	color.a *= global_alpha
+	var n := top.size()
+	var pts := PackedVector2Array()
+	pts.resize(n * 3)
+	var cols := PackedColorArray()
+	cols.resize(n * 3)
+	var clear := Color(color, 0.0)
+	var tris := PackedInt32Array()
+	for i in n:
+		pts[i] = top[i] - Vector2(0, 0.8)
+		pts[n + i] = top[i]
+		pts[2 * n + i] = Vector2(top[i].x, bottom)
+		cols[i] = clear
+		cols[n + i] = color
+		cols[2 * n + i] = color
+		if i:
+			for r in [0, n]:
+				tris.append_array([r + i - 1, r + i, r + n + i, r + i - 1, r + n + i, r + n + i - 1])
+	RenderingServer.canvas_item_add_triangle_array(_use(false, _t), tris, pts, cols)
+
+
 # ---------- çizgi ----------
 func stroke():
 	if _shape != null and _shape[0] == "rr" and _dash.is_empty() and _shape[1] == _t:
@@ -786,7 +845,12 @@ func stroke():
 func _line(p, c, closed):
 	if p.size() < 2:
 		return
-	RenderingServer.canvas_item_add_polyline(_use(false, _t), p, PackedColorArray([c]), line_width, true)
+	var grow := _t.get_scale().x
+	if grow > 1.3:  # büyütülmüş çizimde kenar yumuşatması da büyüyüp bulanıklaşmasın
+		RenderingServer.canvas_item_add_polyline(_use(false, _t.scaled_local(Vector2.ONE / grow)), Transform2D().scaled(Vector2.ONE * grow) * p, PackedColorArray([c]), line_width * grow, true)
+		_use(false, _t)
+	else:
+		RenderingServer.canvas_item_add_polyline(_use(false, _t), p, PackedColorArray([c]), line_width, true)
 	if line_cap == "round" and not closed and line_width > 1.5:
 		RenderingServer.canvas_item_add_circle(_item, p[0], line_width / 2.0, c, true)
 		RenderingServer.canvas_item_add_circle(_item, p[-1], line_width / 2.0, c, true)

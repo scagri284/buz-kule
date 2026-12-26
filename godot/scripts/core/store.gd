@@ -75,6 +75,14 @@ static var DEFAULTS = {
 		"progress": {},  # { [questId]: sayi }
 		"claimed": [],  # bugün ödülü ödenmiş görev id'leri
 	},
+	# Işık feneri ve içinden çıkan pelerinler
+	"lantern": {
+		"light": LightLantern.START_LIGHT,
+		"opened": 0,
+		"dry": 0,  # üst üste nadir çıkmayan fener sayısı
+		"cloaks": [],
+		"worn": null,
+	},
 }
 
 static var cache = DEFAULTS.duplicate(true)
@@ -134,6 +142,14 @@ static func normalize_cache():
 		cache.daily_quests.progress = {}
 	if not (Util.g(cache.daily_quests, "claimed") is Array):
 		cache.daily_quests.claimed = []
+	if not (Util.g(cache, "lantern") is Dictionary):
+		cache.lantern = DEFAULTS.lantern.duplicate(true)
+	for key in ["light", "opened", "dry"]:
+		cache.lantern[key] = max(0, int(floor(Util.num(Util.g(cache.lantern, key)))))
+	if not (Util.g(cache.lantern, "cloaks") is Array):
+		cache.lantern.cloaks = []
+	if not (cache.lantern.worn in cache.lantern.cloaks):
+		cache.lantern.worn = null
 
 
 static var path = "user://save.json"
@@ -471,6 +487,7 @@ static func finalize_run(run_override = null):
 	var before = cache.stats.duplicate(true)
 	var last_run = record_run(run)
 	Achievements.update_streak(cache.stats)
+	cache.lantern.light += LightLantern.light_for_run(run, before.best_floor)
 
 	# Günün Kulesi modundaysa günlük rekoru da güncelle
 	if Util.g(run, "mode") == "daily":
@@ -531,6 +548,36 @@ static func finalize_run(run_override = null):
 		"unlocks": chars.map(func(c): return c.name) + fresh.map(func(a): return a.name) + new_ranks.map(func(r): return "Rütbe: " + Util.s(r.name) + " (+" + Util.s(r.reward) + "◆)") + quest_res.completed.map(func(q): return Util.s(q.name) + " (+" + Util.s(q.reward) + "◆)"),
 		"run": run,
 	}
+
+
+static func lantern():
+	return cache.lantern
+
+
+## Dolu feneri açar ve içindekini verir. Fener dolmadıysa null döner.
+static func open_lantern(rng = Util.rand):
+	var l = cache.lantern
+	if l.light < LightLantern.COST:
+		return null
+	var reward = LightLantern.roll(l.cloaks, l.dry, rng)
+	l.light -= LightLantern.COST
+	l.opened += 1
+	l.dry = l.dry + 1 if reward.tier == "common" else 0
+	if reward.cloak:
+		l.cloaks.append(reward.cloak)
+		l.worn = reward.cloak
+	add_crystals(reward.crystals)
+	save()
+	return reward
+
+
+## id null ise karakterin kendi rengine döner.
+static func wear_cloak(id):
+	if id != null and not (id in cache.lantern.cloaks):
+		return false
+	cache.lantern.worn = id
+	save()
+	return true
 
 
 ## Oyuncunun mevcut Tırmanıcı Rütbesini döndürür.

@@ -1593,6 +1593,10 @@ static func t66():
 	world.input = Util.merged([no_input])
 	world.start(false)
 
+	# Kule rastgele kurulur: kendi altınları sayıma karışmasın
+	for f in world.tower.floors:
+		f.pickup = null
+	world.tower.arcs = []
 	# Oyuncunun üstüne mıknatıs, 80px sağına bir altın yerleştir
 	world.tower.magnets.append({ "n": 20, "x": world.player.x, "y": world.player.y, "r": 11.5, "collected": false, "phase": 0 })
 	world.tower.add_bonus_gold(world.player.x + 80, world.player.y)
@@ -1742,6 +1746,78 @@ static func t72():
 		equal(seen, dive)
 
 
+## Verilen sayıları sırayla döndüren sahte zar
+static func dice(values):
+	var i = [0]
+	return func():
+		i[0] += 1
+		return values[(i[0] - 1) % values.size()]
+
+
+static func lantern_run(id, floor_):
+	return { "run_id": id, "floor": floor_, "score": 1, "combo": 0, "jumps": 0, "wall_bounces": 0, "crystals": 0, "mode": "classic" }
+
+
+static func t73():
+	Store.load_text("")
+	equal(Store.lantern().light, LightLantern.START_LIGHT)
+	equal(LightLantern.light_for_run({ "floor": 2 }, 0), 0, "hemen düşen tırmanış ışık vermez")
+	equal(LightLantern.light_for_run({ "floor": 10 }, 50), 30)
+	equal(LightLantern.light_for_run({ "floor": 500 }, 900), 60, "üst sınır")
+	equal(LightLantern.light_for_run({ "floor": 11 }, 10), 46, "rekor ek ışık verir")
+	Store.finalize_run(lantern_run("a", 12))
+	var after = Store.lantern().light
+	equal(after, LightLantern.START_LIGHT + 47)
+	Store.finalize_run(lantern_run("a", 12))
+	equal(Store.lantern().light, after, "aynı tırmanış iki kez sayılmaz")
+	equal(Store.open_lantern(), null, "dolmayan fener açılmaz")
+	Store.finalize_run(lantern_run("b", 5))
+	equal(Store.lantern().light, after + 25)
+	ok(Store.open_lantern(dice([0.99, 0.0])) != null)
+	equal(Store.lantern().light, after + 25 - LightLantern.COST, "artan ışık kalır")
+
+
+static func t74():
+	Store.load_text("")
+	var before = Store.crystals()
+	for i in LightLantern.PITY - 1:
+		Store.lantern().light = LightLantern.COST
+		var r = Store.open_lantern(dice([0.99, 0.0]))
+		equal(r.tier, "common")
+		equal(r.crystals, 40)
+	equal(Store.crystals(), before + 40 * (LightLantern.PITY - 1))
+	Store.lantern().light = LightLantern.COST
+	var lucky = Store.open_lantern(dice([0.99, 0.0]))
+	equal(lucky.tier, "rare", "en geç 8. fenerde nadir")
+	equal(Store.lantern().worn, lucky.cloak)
+	equal(Store.lantern().dry, 0)
+	# Aynı pelerin tekrar çıkmaz; kademe bitince kristale döner
+	for i in 11:
+		Store.lantern().light = LightLantern.COST
+		Store.open_lantern(dice([0.10, 0.0]))
+	var rares = LightLantern.CLOAKS.filter(func(k): return k.tier == "rare").size()
+	equal(Store.lantern().cloaks.size(), rares)
+	Store.lantern().light = LightLantern.COST
+	equal(Store.open_lantern(dice([0.10, 0.0])).crystals, LightLantern.FULL_SET_CRYSTALS.rare)
+
+
+static func t75():
+	Store.load_text('{"stats":{"best_floor":40},"lantern":{"light":-5,"cloaks":["kor"],"worn":"yok"}}')
+	equal(Store.lantern().light, 0)
+	equal(Store.lantern().worn, null, "sahip olunmayan pelerin giyili kalmaz")
+	equal(Store.wear_cloak("nane"), false)
+	equal(Store.wear_cloak("kor"), true)
+	Store.load_text('{"stats":{"best_floor":40}}')
+	equal(Store.stats().best_floor, 40)
+	equal(Store.lantern().cloaks, [], "fenersiz eski kayıt sorunsuz açılır")
+	equal(LightLantern.CHANCE.common + LightLantern.CHANCE.rare + LightLantern.CHANCE.epic, 100)
+	var count = { "common": 0, "rare": 0, "epic": 0 }
+	for i in 20000:
+		count[LightLantern.roll([], 0).tier] += 1
+	for tier in count:
+		ok(abs(count[tier] / 200.0 - LightLantern.CHANCE[tier]) < 2.0, "ekranda yazan oran gerçek: " + tier)
+
+
 static func all():
 	return [
 		["yatay hız zıplama yüksekliğine dönüşür", t01],
@@ -1816,4 +1892,7 @@ static func all():
 		["buz patlaması yalnız yüksek combo kademesinde çıkar, süresi dolunca kaybolur", t70],
 		["kırılan kat parçalanır, rekor bir kez konfeti patlatır, efektler kendiliğinden biter", t71],
 		["dalıştan iniş toz çıkarır, sıradan iniş çıkarmaz", t72],
+		["ışık feneri oynadıkça dolar, tırmanış bir kez sayılır, artan ışık silinmez", t73],
+		["fener en geç 8. açılışta nadir verir, sahip olunan pelerin tekrar çıkmaz", t74],
+		["fener kaydı eski ve bozuk kayıtlarda güvenli, yazan oranlar gerçek", t75],
 	]

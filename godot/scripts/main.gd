@@ -7,10 +7,13 @@ extends Node2D
 signal modal_closed(result)
 
 const STEP = 1.0 / 60.0
-const PAUSE_RECT = Rect2(182, 11, 35, 35)
+const DEAD_FADE_AT = 120.0  # ms: düşüş görünür, sonra yenilgi ekranı gelir
+const RESTART_AFTER = 450.0  # ms: yanlışlıkla basmayı önler ama bekletmez
+const PAUSE_RECT = Rect2(342, 14, 36, 36)
 
 var cv = Cv.new()
 var renderer = null
+var scene = DarkScene.new()
 var acc = 0.0
 var modal = null
 
@@ -18,6 +21,8 @@ var screen = "menu"  # age-gate | menu | game | settings | scores | characters |
 var regions = []
 var last_run = null
 var died_at = 0
+var run_light = { "from": 0, "gain": 0 }  # yenilgi ekranında dolan fener
+var reward_view = null  # açılan fener: { reward, started }
 var share_state = null
 var last_unlocks = []
 var last_run_result = null
@@ -144,6 +149,7 @@ func start_game(mode = "classic"):
 	last_run_result = null
 	doubled_this_run = false
 	dead_feedback = null
+	reward_view = null
 	daily_banner = null
 	shop_confirm_item = null
 	shop_notice = ""
@@ -168,6 +174,7 @@ func to_menu():
 	ensure_run_finalized()
 	world.state = World.STATE.MENU
 	screen = "menu"
+	reward_view = null
 	confirm_wipe = false
 	settings_notice = ""
 	shop_confirm_item = null
@@ -182,7 +189,7 @@ func to_menu():
 
 # ---------- ödüllü reklam ve test ödeme akışları (Aşama 5) ----------
 func handle_ad_continue():
-	if busy_modal or world.state != World.STATE.DEAD or world.continued:
+	if busy_modal or world.state != World.STATE.DEAD or world.continued or not Store.pending_run():
 		return
 	var check = Store.can_watch_ad("continue")
 	if not check.ok:
@@ -396,6 +403,27 @@ func do_action(action):
 		return start_game("daily")
 	if action == "menu":
 		return to_menu()
+	if action == "lantern-open":
+		open_lantern()
+		return
+	if action == "lantern-skip":
+		if reward_view:
+			reward_view.started = min(reward_view.started, Util.now() - DarkScreens.OPEN_SECONDS * 1000.0)
+		return
+	if action == "lantern-close":
+		reward_view = null
+		return
+	if action == "cloaks":
+		screen = "cloaks"
+		reward_view = null
+		return
+	if action == "cloaks-back":
+		screen = "game"
+		return
+	if action.begins_with("cloak:"):
+		var cloak_id = Util.slice(action, 6)
+		Store.wear_cloak(cloak_id if cloak_id != "" else null)
+		return
 	if action == "resume":
 		if world.state == World.STATE.PAUSED:
 			toggle_pause()
@@ -565,42 +593,8 @@ func render(alpha):
 	var effects = Store.settings()
 	renderer.begin(world.shake if effects.shake else 0)
 
-	renderer.backdrop(world.theme, world.cam_y, world.intensity)
-	renderer.walls(world.theme, world.cam_y)
-	# Dikey rüzgâr sütunu, rekor çizgisi ve kozmetik izi katlardan önce çizilir (platformları kapatmaz)
-	renderer.updrafts(world.tower, world.cam_y)
-	renderer.bursts(world.bursts, "confetti", world.cam_y)  # katların arkasında: basılacak yeri kapatmaz
-	if screen == "game":
-		renderer.record_line(world.record_floor, world.record_broken, world.cam_y, world.mode)
-	renderer.trail(world.trail, world.cosmetics.trail, world.cam_y, alpha)
-	renderer.floors(world.tower, world.theme, world.cam_y)
-	renderer.bursts(world.bursts, "shatter", world.cam_y)
-	renderer.bursts(world.bursts, "dust", world.cam_y)
-	renderer.frost_nova(world.frost_nova, world.cam_y, not effects.flash)
-	renderer.pickups(world.tower, world.cam_y)
-	renderer.lanterns(world.tower, world.cam_y)
-	renderer.shields(world.tower, world.cam_y)
-	renderer.magnets(world.tower, world.cam_y)
-	renderer.portals(world.tower, world.cam_y)
-	renderer.falcon(world.falcon, world.cam_y)
-	renderer.shockwaves(world.shockwaves, world.cam_y)
-	renderer.speed_lines(world.speed_lines, world.cam_y)
-	renderer.afterimages(world.afterimages, world.cam_y)
-	renderer.particles(world.particles, world.cam_y, alpha)
-	if world.state != World.STATE.DEAD:
-		renderer.player(world.player, world.cam_y, alpha, world.cosmetics, {
-			"tower": world.tower,
-			"combo_active": world.combo.active,
-			"has_shield": world.has_shield,
-			"magnet_active": (Util.either(Util.g(world, "magnet_timer"), 0)) > 0,
-			"fever": world.fever,
-			"opening_quote": world.opening_quote if screen == "game" and world.state == World.STATE.PLAY else null,
-		})
-	renderer.danger_band(world.scroll_speed, world.storm_push_timer)
-	renderer.fever_aura(screen == "game" and world.state == World.STATE.PLAY and world.fever, world.combo.color, not effects.flash)
-	if effects.flash:
-		renderer.screen_flash(world.flash)
-	renderer.popups(world.popups)
+	scene.cloak = LightLantern.get_cloak(Store.lantern().worn)
+	scene.draw(c, world, alpha, screen == "game", effects.flash)
 
 	regions = []
 	var st = Store.stats()
@@ -613,6 +607,13 @@ func render(alpha):
 			"confirm_wipe": confirm_wipe,
 			"notice": settings_notice,
 			"show_restore": Economy.can_show_real_money(Store.age_group()),
+		})
+	elif screen == "cloaks":
+		regions = DarkScreens.draw_cloaks(c, {
+			"scene": scene,
+			"owned": Store.lantern().cloaks,
+			"worn": Store.lantern().worn,
+			"own_color": Characters.get_character(Store.character()).look.body,
 		})
 	elif screen == "scores":
 		regions = Screens.draw_scores(c, { "scores": Store.scores(), "stats": st })
@@ -655,34 +656,37 @@ func render(alpha):
 	elif world.state == World.STATE.PAUSED:
 		regions = Screens.draw_pause(c, { "world": world })
 	elif world.state == World.STATE.DEAD:
-		# Ölüm anında ~0.35 sn ağır çekim sahne göründükten sonra ölüm ekranı yumuşakça belirir
 		var dead_elapsed = Util.now() - died_at
-		var dead_fade = max(0, min(1, (dead_elapsed - 220) / 260.0))
-		var can_continue = (not world.continued) and (not doubled_this_run) and Store.can_watch_ad("continue").ok
+		var dead_fade = max(0, min(1, (dead_elapsed - DEAD_FADE_AT) / 180.0))
+		var can_continue = Store.pending_run() and (not world.continued) and (not doubled_this_run) and Store.can_watch_ad("continue").ok
 		var can_double = (not doubled_this_run) and (Util.either(Util.g(last_run_result, "crystals"), 0)) > 0 and Store.can_watch_ad("double-crystals").ok
-		if dead_fade > 0.02:
+		if reward_view:
+			regions = DarkScreens.draw_reward(c, {
+				"scene": scene,
+				"reward": reward_view.reward,
+				"age": (Util.now() - reward_view.started) / 1000.0,
+			})
+		elif dead_fade > 0.02:
 			c.save()
 			c.global_alpha = dead_fade
-			regions = Screens.draw_dead(c, {
+			regions = DarkScreens.draw_dead(c, {
 				"world": world,
-				"stats": st,
-				"last_run": last_run,
-				"is_touch": GameInput.is_touch,
-				"can_restart": dead_elapsed > 600,
+				"age": (dead_elapsed - DEAD_FADE_AT) / 1000.0,
+				"can_restart": dead_elapsed > RESTART_AFTER,
 				"share_state": share_state,
 				"unlocks": last_unlocks,
 				"crystals": crystal_anim.shown,
-				"run_crystals": last_run_crystals,
-				"earned_shown": crystal_anim.earned_shown,
+				"earned": crystal_anim.earned_shown,
+				"light": run_light,
 				"can_continue": can_continue,
 				"can_double": can_double,
 				"double_amount": Util.either(Util.g(last_run_result, "crystals"), 0),
-				"ad_feedback": dead_feedback,
+				"feedback": dead_feedback,
 			})
 			c.restore()
 	else:
-		Hud.draw_hud(c, world, st.best_floor, Util.g(world.tutorial, "hint"))
-		Renderer.draw_tutorial(c, world.tutorial.text(GameInput.is_touch), world.tutorial.progress, world.tutorial.fade)
+		scene.hud(c, world, Util.g(world.tutorial, "hint"))
+		scene.tutorial(c, world.tutorial.text(GameInput.is_touch), world.tutorial.progress, world.tutorial.fade)
 
 	renderer.end()
 	var in_play = screen == "game" and world.state == World.STATE.PLAY
@@ -802,6 +806,10 @@ func _on_death(result):
 	share_state = null
 
 	var balance_before = Store.crystals()
+	run_light = {
+		"from": Store.lantern().light,
+		"gain": LightLantern.light_for_run(result, Store.stats().best_floor),
+	}
 
 	if not result.continued:
 		# Devam hakkı henüz kullanılmadı: sonucu geçici olarak sakla.
@@ -848,6 +856,24 @@ func _on_death(result):
 	Platform.release_wake_lock()
 
 
+## Dolu feneri açar. Tırmanış burada kesinleşir, reklamla devam hakkı kapanır.
+func open_lantern():
+	ensure_run_finalized()
+	var before = Store.crystals()
+	var reward = Store.open_lantern()
+	if not reward:
+		return
+	reward_view = { "reward": reward, "started": Util.now() }
+	run_light = { "from": Store.lantern().light, "gain": 0 }
+	if reward.crystals:
+		start_crystal_count(Store.crystals(), crystal_anim.earned_target, before)
+	Sfx.sfx_lantern()
+	await get_tree().create_timer(DarkScreens.OPEN_SECONDS).timeout
+	if reward_view and reward_view.reward == reward:
+		Sfx.sfx_record()
+		Platform.haptic_combo(3)
+
+
 # ---------- dokunmatik düğmeler ----------
 func draw_pad(c: Cv, in_play):
 	if in_play and GameInput.is_touch:
@@ -860,30 +886,17 @@ func draw_pad(c: Cv, in_play):
 			var r = b[1] * (0.92 if on else 1.0)
 			var x = b[0].x
 			var y = b[0].y
-			var g = c.create_linear_gradient(0, y - r, 0, y + r)
-			if jump and dash:
-				g.add_color_stop(0, "rgba(90,225,250,.38)")
-				g.add_color_stop(1, "rgba(18,86,118,.62)")
-			elif jump:
-				g.add_color_stop(0, "rgba(255,196,95,.54)" if on else "rgba(255,179,71,.30)")
-				g.add_color_stop(1, "rgba(190,110,20,.58)" if on else "rgba(120,68,14,.56)")
-			else:
-				g.add_color_stop(0, "rgba(95,200,222,.48)" if on else "rgba(28,58,86,.68)")
-				g.add_color_stop(1, "rgba(42,118,148,.52)" if on else "rgba(11,26,42,.74)")
-			c.fill_style = "rgba(0,0,0,.28)"
-			c.begin_path()
-			c.arc(x, y + 5, r, 0, TAU)
-			c.fill()
-			c.fill_style = g
+			var warm = jump and not dash
+			c.fill_style = Cv.rgba(255, 194, 122, 0.30 if on else 0.13) if warm else Cv.rgba(214, 232, 222, 0.28 if on else (0.22 if jump else 0.09))
 			c.begin_path()
 			c.arc(x, y, r, 0, TAU)
 			c.fill()
-			c.stroke_style = "rgba(126,242,255,.88)" if jump and dash else ("rgba(255,196,95,.62)" if jump else "rgba(168,229,240,.38)")
-			c.line_width = 1.5
+			c.stroke_style = "rgba(255,206,140,.62)" if warm else ("rgba(226,242,234,.85)" if jump else "rgba(214,232,222,.34)")
+			c.line_width = 1.4
 			c.stroke()
-			c.fill_style = "#d6fbff" if jump and dash else ("#ffe2a8" if jump else "#a8e5f0")
+			c.fill_style = "#ffd79a" if warm else "#e6f0e8"
 			if jump:
-				c.font = "15px 'Bungee'"
+				c.font = "700 19px 'Barlow Condensed'"
 				c.text_align = "center"
 				c.text_baseline = "middle"
 				c.fill_text("ATIL" if dash else "ZIPLA", x, y)
@@ -897,19 +910,10 @@ func draw_pad(c: Cv, in_play):
 				c.fill()
 	if can_toggle_pause():
 		var r = PAUSE_RECT
-		var g = c.create_linear_gradient(0, r.position.y, 0, r.end.y)
-		g.add_color_stop(0, "rgba(22,46,70,.76)")
-		g.add_color_stop(1, "rgba(10,24,38,.82)")
-		c.fill_style = g
-		c.round_rect(r.position.x, r.position.y, r.size.x, r.size.y, 10)
-		c.fill()
-		c.stroke_style = "rgba(168,229,240,.28)"
-		c.line_width = 1
-		c.stroke()
-		c.fill_style = "#a8e5f0"
+		c.fill_style = "rgba(243,240,228,.85)"
 		var m = r.get_center()
-		c.fill_rect(m.x - 6, m.y - 6, 4, 12)
-		c.fill_rect(m.x + 2, m.y - 6, 4, 12)
+		c.fill_rect(m.x - 5.5, m.y - 7, 3.5, 14)
+		c.fill_rect(m.x + 2, m.y - 7, 3.5, 14)
 
 
 func can_toggle_pause():
@@ -1052,6 +1056,13 @@ func age_key(e):
 		do_action("age-confirm")
 
 
+## Fener açılırken basılan tuş ödülü atlatıp oyunu başlatmasın.
+func can_restart():
+	if reward_view:
+		return Util.now() - reward_view.started > (DarkScreens.OPEN_SECONDS + 0.8) * 1000.0
+	return Util.now() - died_at > RESTART_AFTER
+
+
 func press_at(p):
 	if can_toggle_pause() and not busy_modal and PAUSE_RECT.grow(6).has_point(p):
 		toggle_pause()
@@ -1068,7 +1079,7 @@ func press_at(p):
 	# butona denk gelmeyen dokunuş: menüde ve ölümde hızlı başlatma
 	if screen == "menu":
 		start_game("classic")
-	elif screen == "game" and world.state == World.STATE.DEAD and Util.now() - died_at > 600:
+	elif screen == "game" and world.state == World.STATE.DEAD and can_restart():
 		start_game(world.mode)
 
 
@@ -1102,7 +1113,7 @@ func step():
 		toggle_pause()
 	if screen == "menu" and input.any_edge:
 		start_game("classic")
-	elif screen == "game" and world.state == World.STATE.DEAD and input.any_edge and Util.now() - died_at > 600:
+	elif screen == "game" and world.state == World.STATE.DEAD and input.any_edge and can_restart():
 		start_game(world.mode)
 	elif screen == "game":
 		world.update()
@@ -1176,6 +1187,10 @@ func go_back():
 		toggle_pause()
 	elif screen == "menu" or screen == "age-gate":
 		get_tree().quit()
+	elif screen == "cloaks":
+		do_action("cloaks-back")
+	elif reward_view:
+		do_action("lantern-close")
 	else:
 		to_menu()
 		Sfx.resume()
