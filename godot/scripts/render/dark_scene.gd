@@ -42,6 +42,7 @@ static var fog_tex = null
 static var grain_tex = null
 static var glow_tex = null
 static var night_tex = null
+static var burst_known = false  # oyuncu ışık patlatmayı bir kez kullandı mı
 var gloom := 0.0  # fener söndükçe 1'e yaklaşır: görüş daralır
 
 var t := 0.0
@@ -157,12 +158,30 @@ func draw(c, world, alpha, in_game, flash_on):
 		light(c, world.tower.floors, cam, Vector2(lx, ly), light_power)
 	_pickups(c, world.tower, cam)
 	_specials(c, world.tower, cam)
+	_torches(c, world.tower, cam)
 	_crow(c, world.falcon, cam)
 	_waves(c, world, cam, alpha)
 	if alive:
 		_drop_shadow(c, p, world.tower, cam, alpha)
 		_carrier(c, world, cam, alpha, in_game)
+	if world.burst_glow > 0.02:
+		burst_known = true
+		var b = world.burst_glow
+		glow(c, lx, ly, 120 + (1.0 - b) * 260, amber(), b * 0.8)
+		glow(c, lx, ly, 90, Color.WHITE, b * b * 0.7)
 	_darkness(c, world, cam, dt, alive, lx, ly)
+	if world.blaze > 0:  # aydınlanan kule: her yer sıcak
+		c.fill_style = Color(1.0, 0.72, 0.36, 0.10 * minf(1.0, world.blaze / 40.0))
+		c.fill_rect(0, 0, W, H)
+	_hunter(c, world.hunter, cam, Vector2(lx, ly + cam))
+	if world.escaping and alive:
+		var pulse = 0.30 + 0.16 * sin(t * 7.0)
+		for s in [0, 1]:
+			var g = c.create_linear_gradient(W * s, 0, W * s + (54 if s == 0 else -54), 0)
+			g.add_color_stop(0, Color(0.95, 0.16, 0.10, pulse))
+			g.add_color_stop(1, Color(0.95, 0.16, 0.10, 0))
+			c.fill_style = g
+			c.fill_rect(0 if s == 0 else W - 54, 0, 54, H)
 	c.cached("ds_vignette", 0, 0, _vignette)
 	c.draw_tinted(grain_tex, Rect2(0, 0, W, H), Rect2(floorf(t * 20.0) * 37.0, 0, W * 1.2, H * 1.2), Color.WHITE, true)
 	if flash_on and world.flash and world.flash.alpha > 0.005:
@@ -502,6 +521,94 @@ func _specials(c, tower, cam):
 				c.begin_path()
 				c.arc(ring.x, y, ring.r * (0.95 - i * 0.24), a, a + PI * 1.35)
 				c.stroke()
+
+
+## Sönükken soğuk demir, yakılınca alevli meşale.
+func _torches(c, tower, cam):
+	for f in tower.floors:
+		var q = Util.g(f, "torch")
+		var y = f.y - cam
+		if not q or f.broken or y < -10 or y > H + 60:
+			continue
+		var x = f.x + q.at
+		y += Renderer._floor_bounce(f)
+		if q.lit:
+			glow(c, x, y - 34, 74 + 5 * sin(t * 13 + f.n), Color(1.0, 0.55, 0.22), 0.8)
+		else:
+			glow(c, x, y - 28, 34, PALE, 0.5 + 0.15 * sin(t * 3 + f.n))
+		c.cached("ds_torch", x, y, func(k):
+			k.fill_style = "#0d1520"
+			k.fill_rect(-2, -24, 4, 24)
+			k.fill_rect(-6, -2.5, 12, 2.5)
+			poly(k, [-7.5, -31, 7.5, -31, 4.5, -22, -4.5, -22], "#0d1520")
+			k.fill_style = "#7f93a8"
+			k.fill_rect(-7.5, -31.5, 15, 1.6)
+			k.fill_rect(-2, -22, 1.2, 20))
+		if q.lit:
+			for i in 3:
+				var s = [1.0, 0.68, 0.38][i]
+				var w = sin(t * (9 + i * 2) + f.n + i) * 2.0
+				var top = -31 - 25 * s - sin(t * 14 + f.n) * 2.5
+				c.fill_style = ["#ff7a2c", "#ffb84a", "#fff4d0"][i]
+				c.begin_path()
+				c.move_to(x - 6.5 * s, y - 31)
+				c.quadratic_curve_to(x - 8 * s, y - 31 - 12 * s, x + w, y + top)
+				c.quadratic_curve_to(x + 8 * s, y - 31 - 12 * s, x + 6.5 * s, y - 31)
+				c.close_path()
+				c.fill()
+
+
+## Avcı: dumandan bir gövde, sürünen kuyruk ve oyuncuya bakan kızıl gözler.
+func _hunter(c, h, cam, target):
+	if h == null:
+		return
+	var burn = clampf(h.burn / 45.0, 0.0, 1.0)
+	var a = minf(1.0, h.age / 20.0) * (1.0 - burn)
+	var p = Vector2(h.x, h.y - cam)
+	var v = Vector2(h.vx, h.vy)
+	var d = v.normalized() if v.length() > 0.1 else Vector2.UP
+	var n = d.orthogonal()
+	for i in 5:  # kızıl hale: kara gövde karanlıkta da seçilsin
+		var q = p - d * i * 14
+		glow(c, q.x, q.y, 78 - i * 9, Color(0.85, 0.10, 0.16), 0.55 * a)
+	for i in range(8, -1, -1):
+		var q = p - d * i * 9.5 + n * sin(t * 8.0 - i * 0.75) * (2.0 + i * 1.3)
+		glow(c, q.x, q.y, 36 - i * 2.8, Color(0.02, 0.01, 0.05), a)
+		glow(c, q.x, q.y, 24 - i * 1.8, Color(0.02, 0.01, 0.05), a)
+	for s in [-1, 1]:  # kollar
+		var root = p + n * s * 9 - d * 5
+		var hand = p + n * s * (19 + 3 * sin(t * 6 + s)) + d * (13 + 4 * sin(t * 7 + s * 2))
+		c.stroke_style = Color(0.02, 0.01, 0.05, a)
+		c.line_width = 5
+		c.begin_path()
+		c.move_to(root.x, root.y)
+		c.line_to(hand.x, hand.y)
+		c.stroke()
+		c.line_width = 1.8
+		for j in [-1, 0, 1]:
+			var tip = hand + d.rotated(j * 0.5) * 9
+			c.begin_path()
+			c.move_to(hand.x, hand.y)
+			c.line_to(tip.x, tip.y)
+			c.stroke()
+	if burn > 0:
+		glow(c, p.x, p.y, 50, Color(1.0, 0.5, 0.2), (1.0 - burn) * 0.9)
+	var look = (target - h_pos(h)).normalized() * 2.0
+	for s in [-1, 1]:
+		var e = Vector2(p.x + s * 6.2, p.y - 4) + look
+		glow(c, e.x, e.y, 15, Color(1.0, 0.16, 0.10), 0.95 * a)
+		c.save()
+		c.translate(e.x, e.y)
+		c.rotate(0.45 * s)
+		c.fill_style = Color(1.0, 0.86, 0.70, a)
+		c.begin_path()
+		c.ellipse(0, 0, 4.0, 1.9, 0, 0, TAU)
+		c.fill()
+		c.restore()
+
+
+static func h_pos(h):
+	return Vector2(h.x, h.y)
 
 
 func _updrafts(c, tower, cam):
@@ -938,6 +1045,22 @@ func hud(c, world, hint = null):
 	c.fill_rect(45, 70.5, 62, 5)
 	c.fill_style = Color("#ff6a3c" if low else "#ffc27a", beat)
 	c.fill_rect(45, 70.5, 62 * world.light, 5)
+	# patlatma bedeli: çizgiyi geçince çubuk parlar
+	var ready = world.light >= world.rules.burst
+	c.fill_style = "#ffffff" if ready else "rgba(255,255,255,.45)"
+	c.fill_rect(45 + 62 * world.rules.burst - 0.8, 68.5, 1.6, 9)
+	if ready:
+		glow(c, 76, 73, 44, FLAME, 0.22 + 0.1 * sin(t * 4), 0.3)
+	# üst üste yakılan meşaleler
+	if world.torch_run > 0 or world.blaze > 0:
+		for i in Config.TORCH_SET:
+			var on = i < world.torch_run or world.blaze > 0
+			if on:
+				glow(c, 121 + i * 12, 73, 11, Color(1.0, 0.55, 0.22), 0.8)
+			c.fill_style = "#ffb84a" if on else "rgba(240,240,228,.28)"
+			c.begin_path()
+			c.arc(121 + i * 12, 73, 3.4, 0, TAU)
+			c.fill()
 
 	var y = 98
 	c.font = font(600, 14)
@@ -957,6 +1080,11 @@ func hud(c, world, hint = null):
 		c.fill_text("ÇEKİM " + Util.s(int(ceil(magnet / 60.0))), 44, y)
 
 	c.text_align = "center"
+	if not burst_known and ready and p.on_ground and world.max_floor >= 1 and not world.tutorial.active:
+		glow(c, W / 2, H - 104, 190, INK, 0.9, 0.2)
+		c.font = font(600, 18)
+		c.fill_style = "#ffe2ae"
+		c.fill_text("Aşağı kaydır: ışığını patlat, yukarı fırla" if GameInput.is_touch else "↓ ile ışığını patlat, yukarı fırla", W / 2, H - 98)
 	y = 100
 	if world.combo.active:
 		c.font = font(700, 28)

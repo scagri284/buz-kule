@@ -84,6 +84,13 @@ static func pick_floor_kind(n, prev_floor, rng):
 	return "normal"
 
 
+## Kat üstünde sönük meşale. at: katın sol ucundan uzaklığı, kat kayarsa birlikte gider.
+static func make_torch(n, w, rng):
+	if n < Config.TORCH_FROM or (n - Config.TORCH_FROM) % Config.TORCH_EVERY != 0:
+		return null
+	return { "at": 12 + rng.call() * (w - 24), "no": int((n - Config.TORCH_FROM) / float(Config.TORCH_EVERY)), "lit": false }
+
+
 static func make_floor(n, prev_floor = null, rng = Util.rand):
 	var tight = min(n / float(Config.TIGHTEN_OVER), 1)
 	# İlk 15 katta ısınma için biraz daha rahat platform genişliği
@@ -132,6 +139,7 @@ static func make_floor(n, prev_floor = null, rng = Util.rand):
 		"spring_bounce": 0,
 		"land_dip": 0,  # inişte hafif esneme animasyonu
 		"pickup": make_pickup(n, x, w, y, rng),
+		"torch": make_torch(n, w, rng),
 	}
 
 
@@ -468,6 +476,14 @@ func add_bonus_gold(x, y):
 		"collected": false,
 		"phase": rng.call() * PI * 2,
 	})
+
+## Yanından geçilen sönük meşaleyi bulur.
+func touch_torch(px, py):
+	for f in floors:
+		var q = Util.g(f, "torch")
+		if q and not q.lit and not f.broken and abs(px - f.x - q.at) < 30 and py > f.y - 58 and py < f.y + 8:
+			return f
+	return null
 
 ## Oyuncunun değdiği Buz Mıknatısı'nı yalnızca bir kez toplar.
 func collect_magnet(px, py, half_w, half_h):

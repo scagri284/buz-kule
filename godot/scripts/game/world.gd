@@ -11,6 +11,7 @@ const STATE = {
 	"PLAY": "play",
 	"PAUSED": "paused",
 	"DEAD": "dead",
+	"CHOOSE": "choose",  # tırmanıştan önce kart seçiliyor
 }
 
 
@@ -44,6 +45,16 @@ var theme
 var theme_name
 var light  # fenerin gücü, 0 sönük - 1 dolu
 var light_warned
+var rules  # seçilen kartın kuralları (RunCards.BASE üstüne)
+var card  # seçilen kartın kimliği
+var dealt  # seçilebilecek kartlar
+var hunter  # karanlığın avcısı: { x, y, vx, vy, age, burn } veya null
+var hunter_wait
+var torch_last  # son yakılan meşalenin sırası
+var torch_run  # üst üste yakılan meşale
+var blaze  # kule kaç kare daha aydınlık
+var escaping
+var burst_glow  # patlatma parlaması, çizim için
 var biome_card  # yeni biyomun adı ve kuralı kaç kare daha görünecek
 var floor_style_id
 var tutorial_big_jump
@@ -120,6 +131,16 @@ func reset(opts = {}):
 	scroll_speed = 0
 	light = 1.0
 	light_warned = false
+	rules = RunCards.BASE.duplicate()
+	card = null
+	dealt = []
+	hunter = null
+	hunter_wait = 0
+	torch_last = -9
+	torch_run = 0
+	blaze = 0
+	escaping = false
+	burst_glow = 0.0
 	biome_card = 0
 	shake = 0
 	max_floor = 0
@@ -162,7 +183,20 @@ func reset(opts = {}):
 func start(with_tutorial = false, opts = {}):
 	reset(opts)
 	tutorial = Tutorial.new(with_tutorial)
+	dealt = Util.either(Util.g(opts, "cards"), [])
+	state = STATE.CHOOSE if dealt.size() else STATE.PLAY
+
+
+## Seçilen kartla tırmanışı başlatır.
+func choose(id):
+	if state != STATE.CHOOSE or not dealt.has(id):
+		return false
+	card = id
+	rules = Util.merged([RunCards.BASE, RunCards.get_card(id).mods])
+	player.mods = Util.merged([player.mods, { "jump": player.mods.jump * rules.jump }])
+	has_shield = rules.shield
 	state = STATE.PLAY
+	return true
 
 func pause():
 	if state == STATE.PLAY:
@@ -216,6 +250,9 @@ func continue_from_death():
 	scroll_speed = 0
 	continue_freeze_frames = Economy.CONTINUE_PAUSE_FRAMES
 	light = max(light, Config.LIGHT.continue)
+	hunter = null
+	hunter_wait = -Config.HUNTER.rest
+	player.knocked = 0
 	light_warned = false
 	shake = 0
 	tower.recycle(cam_y)
@@ -270,20 +307,150 @@ func add_light(amount):
 
 ## Fener her karede biraz söner; yalnızca devam beklemesinde durur.
 func _burn_light():
+	if blaze > 0:
+		blaze -= 1
+		light = 1.0
+		return
 	if max_floor < Config.LIGHT.drain_from or continue_freeze_frames > 0:
 		return
 	var k = clampf(max_floor / float(Config.LIGHT.hardest_floor), 0.0, 1.0)
-	light = max(0.0, light - theme.drain / (60.0 * lerpf(Config.LIGHT.seconds, Config.LIGHT.seconds_min, k)))
+	light = max(0.0, light - theme.drain * rules.drain / (60.0 * lerpf(Config.LIGHT.seconds, Config.LIGHT.seconds_min, k)))
 	if light < Config.LIGHT.low and not light_warned:
 		light_warned = true
 		popups.add("FENERİN SÖNÜYOR!", "#ffb347", false)
 		_fire("light_low", [])
 
 
+## Işığın yarısı gider: karanlık durur, oyuncu yukarı fırlar, avcı yanar.
+func burst():
+	if light < rules.burst or max_floor < 1 and player.on_ground and player.last_floor == 0:
+		return false
+	light -= rules.burst
+	player.vy = Config.BURST_VY
+	player.on_ground = false
+	player.ground_floor = null
+	player.coyote = 0
+	player.jump_buffer = 0
+	player.diving = false
+	player.knocked = 0
+	player.jumped_this_air = true
+	player.dash_ready = true
+	player.air_frames = 0
+	player.jump_from = player.last_floor
+	player.spin_angle = 0.01
+	player.spin_speed = TAU / 22.0
+	storm_push_timer = max(storm_push_timer, Config.BURST_CALM)
+	burst_glow = 1.0
+	shake = max(shake, 7)
+	flash = { "color": "#ffd9a0", "alpha": 0.3 }
+	particles.burst(player.x, player.y, "#ffc27a", 24)
+	shockwaves.spawn(player.x, player.y, "#ffd79a", { "max_r": 120, "line_w": 3.4 })
+	shockwaves.spawn(player.x, player.y, "#ff9f4a", { "max_r": 70, "line_w": 2.4 })
+	_burn_hunter()
+	_fire("burst", [])
+	return true
+
+
+func _burn_hunter():
+	if hunter == null or hunter.burn > 0:
+		return
+	hunter.burn = 1
+	pickup_crystals += Config.HUNTER.reward
+	particles.burst(hunter.x, hunter.y, "#ff8a4a", 20)
+	popups.add("AVCI YANDI! +" + Util.s(Config.HUNTER.reward), "#ffb347", false)
+	_fire("hunter_burn", [])
+
+
+## Fener azalınca karanlıktan bir avcı çıkar ve oyuncuyu kovalar.
+func _update_hunter():
+	var h = Config.HUNTER
+	if hunter == null:
+		if light < h.below and max_floor >= h.from and blaze == 0 and continue_freeze_frames == 0:
+			hunter_wait += 1
+			if hunter_wait >= h.wait:
+				hunter = { "x": Config.W - clampf(player.x, 60, Config.W - 60), "y": cam_y + Config.H + 30.0, "vx": 0.0, "vy": 0.0, "age": 0, "burn": 0 }
+				hunter_wait = 0
+				_fire("hunter", [])
+		else:
+			hunter_wait = min(hunter_wait + 1, 0)
+		return
+	hunter.age += 1
+	if hunter.burn > 0:  # yanıyor: aşağı kaçar
+		hunter.burn += 1
+		hunter.vy += 0.35
+		hunter.y += hunter.vy
+		if hunter.burn > 45:
+			hunter = null
+			hunter_wait = -h.rest
+		return
+	if light >= h.burn:
+		_burn_hunter()
+		return
+	var to = Vector2(player.x - hunter.x, player.y - hunter.y)
+	var speed = min(h.speed_max, h.speed + max_floor * h.speed_per_floor)
+	var want = to.normalized() * speed + Vector2(cos(hunter.age * 0.07) * 0.9, 0)
+	hunter.vx += (want.x - hunter.vx) * 0.06
+	hunter.vy += (want.y - hunter.vy) * 0.06
+	hunter.x += hunter.vx
+	hunter.y = min(hunter.y + hunter.vy, cam_y + Config.H + 40)
+	if to.length() < h.reach:
+		particles.burst(player.x, player.y, "#6a5a9a", 18)
+		if has_shield:
+			has_shield = false
+			popups.add("KALKAN TUTTU!", "#7ef2ff", false)
+			_fire("shield_save", [])
+		else:
+			player.vy = 9.0
+			player.vx = signf(hunter.vx) * 5.0
+			player.knocked = h.knock
+			player.on_ground = false
+			player.ground_floor = null
+			player.diving = false
+			if combo.active:
+				bank_combo(combo.close(), false)
+			shake = max(shake, 11)
+			popups.add("AVCI YAKALADI!", "#ff6a5a", false)
+			_fire("hunter_hit", [])
+		hunter = null
+		hunter_wait = -h.rest
+
+
+func _light_torches():
+	var f = tower.touch_torch(player.x, player.y)
+	if f == null:
+		return
+	f.torch.lit = true
+	torch_run = torch_run + 1 if f.torch.no == torch_last + 1 else 1
+	torch_last = f.torch.no
+	var x = f.x + f.torch.at
+	particles.burst(x, f.y - 26, "#ffb347", 14)
+	shockwaves.spawn(x, f.y - 26, "#ffb347", { "max_r": 34, "line_w": 2 })
+	if torch_run >= Config.TORCH_SET:
+		torch_run = 0
+		blaze = Config.BLAZE_FRAMES
+		light = 1.0
+		light_warned = false
+		_burn_hunter()
+		flash = { "color": "#ffd79a", "alpha": 0.24 }
+		popups.add("KULE AYDINLANDI!", "#ffd98a", true)
+		_fire("blaze", [])
+	else:
+		_fire("torch", [torch_run])
+
+
+## Biyomun son katları: karanlık hızlanır, kapıdan geçince biter.
+func _track_escape():
+	var was = escaping
+	escaping = max_floor % Config.THEME_STEP >= Config.THEME_STEP - Config.ESCAPE_FLOORS
+	if escaping and not was:
+		popups.add("KAÇ!", "#ff6a5a", true)
+		_fire("escape", [])
+
+
 ## Müzik yoğunluğu ve arka plan için 0..1 ilerleme.
 var intensity:
 	get:
-		return min(max_floor / 250.0, 1)
+		return 1.0 if escaping else min(max_floor / 250.0, 1)
 
 ## 10+ kat combo'da Coşku (Fever) aurası açılır.
 var fever:
@@ -317,7 +484,12 @@ func update():
 		"dashed": false,
 		"spring_hit": null,
 	}
-	player.update(input, tower, ev)
+	# Yerdeyken aşağı, ya da dalarken bir daha aşağı: ışığı patlat
+	var control = input
+	if input.down_edge and (player.on_ground or player.diving) and burst():
+		control = Util.merged([input, { "down_edge": false }])
+	player.update(control, tower, ev)
+	burst_glow *= 0.93
 
 	# --- olayları ses/titreşim katmanına ilet ---
 	if Util.g(ev, "dashed"):
@@ -383,6 +555,8 @@ func update():
 		shockwaves.spawn(magnet.x, magnet.y, "#d4b3ff", { "max_r": 46, "line_w": 2.4 })
 		popups.add("BUZ MIKNATISI!", "#ffd98a", false)
 		_fire("magnet", [])
+	if rules.pull > 0:
+		tower.pull_pickups(player.x, player.y, rules.pull)
 	if magnet_timer > 0:
 		magnet_timer -= 1
 		tower.pull_pickups(player.x, player.y, Config.MAGNET_RADIUS)
@@ -405,9 +579,9 @@ func update():
 	# --- bloklardaki toplanabilir altın ve coinler ---
 	var hit = tower.collect_pickup(player.x, player.y, player.w / 2.0, player.h / 2.0)
 	if hit:
-		var reward = Economy.pickup_crystals(hit.type)
+		var reward = Economy.pickup_crystals(hit.type) * rules.crystals
 		pickup_crystals += reward
-		add_light(Config.LIGHT[hit.type])
+		add_light(Config.LIGHT[hit.type] * rules.gain)
 		# Havadayken coin veya altın toplamak Buz Atılımı hakkını anında yeniler!
 		var refreshed = (not player.on_ground) and player.refresh_dash()
 		var is_gold = hit.type == "gold"
@@ -431,7 +605,7 @@ func update():
 		flash = { "color": "#ff9f1c", "alpha": 0.16 }
 		particles.burst(lantern.x, lantern.y, "#ffb347", 16)
 		shockwaves.spawn(lantern.x, lantern.y, "#ffb347", { "max_r": 46, "line_w": 2.6 })
-		add_light(Config.LIGHT.lantern)
+		add_light(Config.LIGHT.lantern * rules.lamps)
 		popups.add("KARANLIK GERİLEDİ!", "#ffb347", false)
 		_fire("lantern", [])
 
@@ -494,12 +668,17 @@ func update():
 	else:
 		# 10. kattan sonra sert basamak yerine yumuşak ve sürekli artan kayma hızı
 		var floors_past = max(0, max_floor - Config.SCROLL_START_FLOOR)
-		var pace = theme.scroll * lerpf(Config.LIGHT.scroll_dark, Config.LIGHT.scroll_bright, light)
+		var pace = theme.scroll * rules.scroll * lerpf(Config.LIGHT.scroll_dark, Config.LIGHT.scroll_bright, light)
 		var target = pace * min(Config.SCROLL_MAX, Config.SCROLL_BASE + floors_past / float(Config.STAGE_SIZE) * Config.SCROLL_PER_STAGE) if max_floor >= Config.SCROLL_START_FLOOR else 0
+		if escaping:
+			target = max(Config.ESCAPE_MIN, target * Config.ESCAPE_SCROLL)
 		scroll_speed += (target - scroll_speed) * 0.02
 		cam_y -= scroll_speed
 
 	_burn_light()
+	_light_torches()
+	_update_hunter()
+	_track_escape()
 	if biome_card > 0:
 		biome_card -= 1
 	tower.recycle(cam_y)
@@ -596,6 +775,9 @@ func handle_landing(floor_, land_power):
 		var milestone = int(floor(max_floor / 50.0)) * 50
 		if milestone >= 50 and milestone > last_milestone:
 			last_milestone = milestone
+			pickup_crystals += Config.ESCAPE_REWARD
+			storm_push_timer = max(storm_push_timer, Config.ESCAPE_CALM)
+			popups.add("KURTULDUN! +" + Util.s(Config.ESCAPE_REWARD), "#ffd98a", false)
 			flash = { "color": "#ffd98a", "alpha": 0.24 }
 			particles.burst(player.x, player.y, "#ffd700", 18)
 			particles.burst(player.x, player.y, "#a8e5f0", 14)

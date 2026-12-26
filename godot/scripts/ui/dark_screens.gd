@@ -268,3 +268,82 @@ static func draw_cloaks(c, o):
 	else:
 		small_button(c, regions, 122, 643, 156, "GERİ", "cloaks-back")
 	return regions
+
+
+# ---------- başlangıç kartları ----------
+## Tırmanıştan önce üç karttan biri seçilir. at: klavyeyle seçili olan.
+static func draw_cards(c, o):
+	var regions = []
+	c.fill_style = "rgba(4,9,24,.80)"
+	c.fill_rect(0, 0, W, H)
+	text(c, "KARTINI SEÇ", W / 2.0, 118, 34, GOLD, 700)
+	text(c, "Bu tırmanış boyunca geçerli", W / 2.0, 144, 16, SOFT)
+	for i in o.cards.size():
+		var card = RunCards.get_card(o.cards[i])
+		var k = clampf(o.age * 5.0 - i * 0.45, 0.0, 1.0)
+		k = 1.0 - pow(1.0 - k, 3.0)
+		var y = 176 + i * 132 + (1.0 - k) * 40.0
+		var on = i == o.at and not o.touch
+		var tint = Color(card.color)
+		c.save()
+		c.global_alpha = k
+		if on:
+			DarkScene.glow(c, W / 2.0, y + 59, 230, tint, 0.35, 0.42)
+		panel(c, 32, y, 336, 118, 18, "#12203f")
+		c.stroke_style = tint if on else Color(tint, 0.35)
+		c.line_width = 2.4 if on else 1.4
+		c.begin_path()
+		c.round_rect(32, y, 336, 118, 18)
+		c.stroke()
+		DarkScene.glow(c, 80, y + 59, 44, tint, 0.55)
+		_card_icon(c, card.id, 80, y + 59, tint)
+		text(c, card.name, 130, y + 38, 25, "#ffffff", 700, "left")
+		text(c, "+", 131, y + 66, 19, "#9be08a", 700, "left")
+		text(c, card.good, 146, y + 66, 17, "#e9f6e4", 600, "left")
+		text(c, "−", 131, y + 92, 19, "#ff8a70", 700, "left")
+		text(c, card.bad, 146, y + 92, 17, "#f0c4b8", 600, "left")
+		c.restore()
+		regions.append({ "x": 32, "y": 176 + i * 132, "w": 336, "h": 118, "action": "card:" + card.id })
+	if not o.touch:
+		text(c, "← →  ve  BOŞLUK  ya da tıkla", W / 2.0, 606, 15, SOFT)
+	return regions
+
+
+static func _card_icon(c, id, x, y, tint):
+	c.save()
+	c.translate(x, y)
+	c.stroke_style = tint.lightened(0.35)
+	c.fill_style = tint.lightened(0.35)
+	c.line_width = 3
+	match id:
+		"fitil":
+			lamp(c, 0, 0, 1.6)
+		"yay":
+			for i in 3:
+				c.begin_path()
+				c.move_to(-12, 14 - i * 12)
+				c.line_to(0, 3 - i * 12)
+				c.line_to(12, 14 - i * 12)
+				c.stroke()
+		"kivilcim":
+			for i in 8:
+				var d = Vector2.from_angle(i * TAU / 8)
+				c.begin_path()
+				c.move_to(d.x * 7, d.y * 7)
+				c.line_to(d.x * (20 if i % 2 == 0 else 14), d.y * (20 if i % 2 == 0 else 14))
+				c.stroke()
+		"miknatis":
+			for i in 4:
+				var d = Vector2.from_angle(i * TAU / 4 + PI / 4)
+				DarkScene.poly(c, [d.x * 20, d.y * 20 - 5, d.x * 20 + 3, d.y * 20, d.x * 20, d.y * 20 + 5, d.x * 20 - 3, d.y * 20], "#ffe0a0")
+			c.begin_path()
+			c.arc(0, 0, 8, 0, TAU)
+			c.stroke()
+		"nefes":
+			DarkScene.poly(c, [0, -20, 16, -12, 14, 6, 0, 20, -14, 6, -16, -12], "#eaf5ee")
+			DarkScene.poly(c, [0, -13, 10, -7, 9, 4, 0, 13, -9, 4, -10, -7], "#4f7473")
+		"altin":
+			for v in [[-9, 6], [9, 6], [0, -8]]:
+				DarkScene.poly(c, [v[0], v[1] - 13, v[0] + 7, v[1], v[0], v[1] + 13, v[0] - 7, v[1]], "#ffd260")
+				DarkScene.poly(c, [v[0], v[1] - 13, v[0] + 2, v[1] - 2, v[0] - 7, v[1]], "#fff3c8")
+	c.restore()

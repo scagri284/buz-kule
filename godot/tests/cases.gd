@@ -1925,6 +1925,11 @@ static func all():
 		["fener kaydı eski ve bozuk kayıtlarda güvenli, yazan oranlar gerçek", t75],
 		["fener 10. kata kadar sönmez, sonra söner, kristalle dolar ve hep 0-1 arasında kalır", t96],
 		["biyom 50 katta bir değişir, her biyomun kat kuralı üretime yansır", t99],
+		["ışık patlatma yerde ve dalışta çalışır, bedelini alır, ışık yetmezse çalışmaz", t81],
+		["avcı fener azalınca gelir, yakalarsa düşürür, ışık dolunca yanar", t82],
+		["üst üste üç meşale kuleyi aydınlatır, atlanan meşale seriyi bozar", t83],
+		["biyom sonunda kaçış başlar, kapıda bir kez ödül verir", t84],
+		["üç farklı kart dağıtılır, seçilince kuralları işler, seçilmeden oyun ilerlemez", t85],
 	]
 
 
@@ -1965,3 +1970,106 @@ static func t99():
 		if b == "orman" and f.kind == "spring": vines += 1
 		if f.hot: hot += 1
 	ok(vines >= 4 and hot >= 6, "sarmaşık %d kızgın %d" % [vines, hot])
+
+
+static func _playing(floor_n = 30):
+	var w = World.new({}); w.start(false)
+	w.input = Util.merged([no_input, {}])
+	w.max_floor = floor_n
+	w.theme = Config.theme_for(floor_n); w.theme_name = w.theme.name
+	w.last_milestone = int(floor_n / 50) * 50
+	return w
+
+
+static func t81():
+	var w = _playing()
+	w.input.down_edge = true
+	w.light = 0.49
+	w.update()
+	ok(w.player.on_ground, "ışık yetmeden fırladı")
+	w.light = 1.0
+	w.update()
+	ok(w.player.vy < -17 and not w.player.on_ground, "yerden fırlamalı: " + str(w.player.vy))
+	ok(w.light < 0.51 and w.light > 0.4, "bedel: " + str(w.light))
+	w.input.down_edge = false
+	for i in 5: w.update()
+	w.light = 1.0
+	w.input.down_edge = true
+	w.update()
+	ok(w.player.diving and w.player.vy > 0 and w.light > 0.9, "havada ilk aşağı dalış olmalı")
+	w.update()
+	ok(w.player.vy < -17 and not w.player.diving, "dalarken ikinci aşağı patlatmalı")
+
+
+static func t82():
+	var w = _playing()
+	w.light = 0.0
+	for i in 60:
+		w._update_hunter()
+	ok(w.hunter != null, "avcı gelmedi")
+	var d0 = Vector2(w.hunter.x - w.player.x, w.hunter.y - w.player.y).length()
+	w.combo.land(3)
+	for i in 600:
+		w._update_hunter()
+		if w.hunter == null: break
+	ok(w.hunter == null and w.player.vy == 9.0 and w.player.knocked > 0 and not w.combo.active, "yakalayınca düşürmeli")
+	for i in 100: w._update_hunter()
+	ok(w.hunter == null, "dinlenmeden geri geldi")
+	for i in 400:
+		w.player.y = w.cam_y - 5000
+		w._update_hunter()
+	ok(w.hunter != null)
+	var c = w.pickup_crystals
+	w.light = 0.6
+	for i in 60: w._update_hunter()
+	ok(w.hunter == null and w.pickup_crystals == c + Config.HUNTER.reward, "ışıkta yanmalı, ödül bir kez")
+
+
+static func t83():
+	for skip in [false, true]:
+		var w = _playing()
+		w.light = 0.3
+		for no in ([0, 1, 2] if not skip else [0, 1, 3]):
+			var f = w.tower.floors[1]
+			f.torch = { "at": 20, "no": no, "lit": false }
+			w.player.x = f.x + 20; w.player.y = f.y - 15
+			w._light_torches()
+			ok(f.torch.lit)
+			w._light_torches()
+		equal(w.blaze > 0, not skip)
+		if not skip:
+			for i in Config.BLAZE_FRAMES: w._burn_light()
+			equal(w.light, 1.0); equal(w.blaze, 0)
+
+
+static func t84():
+	var w = _playing(43)
+	w._track_escape(); ok(not w.escaping)
+	w.max_floor = 44; w._track_escape(); ok(w.escaping)
+	equal(w.intensity, 1.0)
+	var f = { "n": 50, "x": 0, "w": 100, "y": 0 }
+	w.handle_landing(f, 0.5)
+	w._track_escape()
+	ok(not w.escaping and w.storm_push_timer >= Config.ESCAPE_CALM)
+	equal(w.pickup_crystals, Config.ESCAPE_REWARD)
+	w.handle_landing(f, 0.5)
+	equal(w.pickup_crystals, Config.ESCAPE_REWARD)
+
+
+static func t85():
+	for i in 30:
+		var d = RunCards.deal()
+		equal(d.size(), 3)
+		ok(d[0] != d[1] and d[1] != d[2] and d[0] != d[2])
+	for card in RunCards.CARDS:
+		for k in card.mods: ok(RunCards.BASE.has(k), k)
+		var w = World.new({}); w.input = Util.merged([no_input, {}])
+		w.start(false, { "cards": [card.id] })
+		equal(w.state, World.STATE.CHOOSE)
+		w.update(); equal(w.frames, 0)
+		ok(not w.choose("yok") and w.choose(card.id))
+		equal(w.state, World.STATE.PLAY)
+		equal(w.has_shield, card.id == "nefes")
+		equal(w.player.mods.jump > 1.0, card.id == "yay")
+		w.start(false)
+		equal(w.state, World.STATE.PLAY); equal(w.rules, RunCards.BASE); equal(w.player.mods.jump, 1)

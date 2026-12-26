@@ -331,9 +331,7 @@ static func sfx_portal():
 static func sfx_milestone():
 	var _t2 = [0, 4, 7, 12, 16]
 	for i in _t2.size():
-		var s = _t2[i]
-		# TODO CallExpression
-		pass
+		tone({ "freq": 523 * pow(2, _t2[i] / 12.0), "type": "triangle", "dur": 0.22, "vol": 0.15, "delay": i * 0.07 })
 
 
 ## Buz Mıknatısı alındığında çalan manyetik tını.
@@ -346,6 +344,37 @@ static func sfx_magnet():
 static func sfx_falcon():
 	tone({ "freq": 1380, "freq2": 880, "type": "triangle", "dur": 0.22, "vol": 0.15 })
 	tone({ "freq": 1180, "freq2": 1560, "type": "sine", "dur": 0.16, "vol": 0.12, "delay": 0.08 })
+
+
+
+## Işık patlatma: tok bir vuruş ve yükselen parlak ses.
+static func sfx_burst():
+	noise({ "dur": 0.26, "vol": 0.24, "cutoff": 2200 })
+	tone({ "freq": 110, "freq2": 48, "type": "sine", "dur": 0.3, "vol": 0.3 })
+	tone({ "freq": 392, "freq2": 1568, "type": "triangle", "dur": 0.34, "vol": 0.2 })
+
+
+## Meşale yakma; üst üste yakıldıkça incelir.
+static func sfx_torch(run):
+	noise({ "dur": 0.16, "vol": 0.1, "cutoff": 1800 })
+	tone({ "freq": 440 * pow(2, run * 4 / 12.0), "type": "triangle", "dur": 0.2, "vol": 0.17 })
+
+
+## Avcı karanlıktan çıkarken alçak bir hırıltı.
+static func sfx_hunter():
+	tone({ "freq": 92, "freq2": 58, "type": "sawtooth", "dur": 0.5, "vol": 0.14 })
+	noise({ "dur": 0.4, "vol": 0.08, "cutoff": 500 })
+
+
+static func sfx_hunter_hit():
+	noise({ "dur": 0.2, "vol": 0.22, "cutoff": 900 })
+	tone({ "freq": 180, "freq2": 50, "type": "sawtooth", "dur": 0.32, "vol": 0.2 })
+
+
+## Kaçış başlarken iki vuruşluk uyarı.
+static func sfx_escape():
+	for i in 2:
+		tone({ "freq": 220, "freq2": 330, "type": "square", "dur": 0.16, "vol": 0.1, "delay": i * 0.2 })
 
 # ---------- müzik ----------
 const BASS = [0, 0, 3, 3, 5, 5, 3, 7]
@@ -378,7 +407,7 @@ static func tick_music(delta):
 	if inten > 0.35 and music_step % 2 == 0:
 		_play({ "freq": bass.freq * 8, "freq2": 0, "type": "square", "dur": 0.14, "vol": 0.08 * inten, "delay": 0, "attack": 0.01, "floor": 0.0125 }, music_player)
 	music_step += 1
-	music_wait = max(0.0, music_wait + (340 - inten * 120) / 1000.0)
+	music_wait = max(0.0, music_wait + (340 - inten * 150) / 1000.0)
 
 
 static func stop_music():

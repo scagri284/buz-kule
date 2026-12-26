@@ -15,6 +15,8 @@ static var input = {
 	"jump_edge": false,
 	"down": false,
 	"down_edge": false,
+	"left_edge": false,
+	"right_edge": false,
 	"any_edge": false,
 	"pause_edge": false,
 }
@@ -51,8 +53,7 @@ static func key_event(e, in_play):
 	for k in ["left", "right", "jump", "down"]:
 		if e.is_action_pressed("move_" + k if k == "left" or k == "right" else k):
 			input.any_edge = true
-			if k == "jump" or k == "down":
-				input[k + "_edge"] = true
+			input[k + "_edge"] = true
 	if e.is_action_pressed("pause"):
 		input.pause_edge = true
 	if e.is_action_pressed("confirm") and not in_play:
@@ -93,6 +94,8 @@ static func poll():
 static func consume_edges():
 	input.jump_edge = false
 	input.down_edge = false
+	input.left_edge = false
+	input.right_edge = false
 	input.any_edge = false
 	input.pause_edge = false
 

@@ -110,6 +110,38 @@ const LIGHT = {
 	"continue": 0.75,
 }
 
+# --- ışık patlatma: ışığını harcayıp yukarı fırla ---
+const BURST_VY = -18.4  # yaklaşık dört kat
+const BURST_CALM = 80  # karanlık kaç kare durur
+
+# --- karanlığın avcısı: fener azalınca gelir, ışıktan kaçar ---
+const HUNTER = {
+	"from": 20,  # bu kattan önce çıkmaz
+	"below": 0.28,  # fener bunun altındayken
+	"wait": 45,  # kaç kare sonra
+	"burn": 0.5,  # fener buna ulaşınca yanar
+	"speed": 2.5,
+	"speed_per_floor": 0.006,
+	"speed_max": 3.9,
+	"reach": 21.0,  # yakalama mesafesi
+	"rest": 240,  # yakaladıktan veya yandıktan sonra kaç kare gelmez
+	"knock": 24,  # çarpınca kaç kare katların içinden düşersin
+	"reward": 3,
+}
+
+# --- meşaleler: üst üste üçünü yakınca kule aydınlanır ---
+const TORCH_FROM = 9
+const TORCH_EVERY = 8
+const TORCH_SET = 3
+const BLAZE_FRAMES = 270
+
+# --- kaçış: her biyomun son katlarında karanlık hızlanır ---
+const ESCAPE_FLOORS = 6
+const ESCAPE_SCROLL = 1.7
+const ESCAPE_MIN = 1.5
+const ESCAPE_CALM = 210
+const ESCAPE_REWARD = 10
+
 # --- biyomlar: 50 katta bir yeni oyun kuralı ---
 # drain: fenerin sönme hızı, scroll: karanlığın hızı
 const THEME_STEP = 50

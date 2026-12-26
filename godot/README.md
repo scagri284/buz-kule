@@ -6,7 +6,7 @@ Oyunun tamamı Godot 4.8 (GDScript, GL Compatibility) ile çalışır. Web sür�
 ## Web sürümünde olmayan kurallar
 
 **Fener gücü:** 5. kattan sonra fener söner; doluyken 5,5 saniyede, en yükseklerde 3,5 saniyede.
-Işığı yalnızca kristaller ve kuledeki fenerler verir. Işık azaldıkça görüş daralır, karanlık en
+Işığı kristaller, kuledeki fenerler ve meşaleler verir. Işık azaldıkça görüş daralır, karanlık en
 çok 2,4 kat hızlanır.
 
 **Biyomlar:** 50 katta bir kural değişir, 300. katta baştan başlar.
@@ -20,7 +20,21 @@ Işığı yalnızca kristaller ve kuledeki fenerler verir. Işık azaldıkça g�
 | 200 | Kristal Mağara | Fener çabuk söner, her yeni kat ışık verir |
 | 250 | Şafak | Fener sönmez, karanlık hızlı |
 
-Bütün sayılar `scripts/game/config.gd` içinde: `LIGHT` ve `THEMES`.
+**Işık patlatma:** Yerdeyken aşağı, havadayken iki kez aşağı basınca ışığın yarısı harcanır; oyuncu
+yaklaşık dört kat fırlar, karanlık kısa süre durur.
+
+**Avcı:** 20. kattan sonra fener iyice azalınca karanlıktan çıkar. Yakalarsa birkaç kat düşürür ve
+combo'yu bitirir; ışık yarıya ulaşınca yanar ve 3 kristal bırakır.
+
+**Meşaleler:** 9. kattan başlayarak 8 katta bir. Üst üste üçü yakılınca fener dolar ve birkaç
+saniye sönmez.
+
+**Kaçış:** Her 50 katın son 6 katında karanlık hızlanır. Kurtulana 10 kristal verilir.
+
+**Kartlar:** Klasik modda, öğretici bittikten sonra her tırmanış üç karttan biri seçilerek başlar.
+Her kart bir şey verir, bir şey alır. Günün Kulesi'nde kart yoktur.
+
+Sayılar `scripts/game/config.gd`, kartlar `scripts/game/cards.gd` içinde.
 
 ## Çalıştırma
 

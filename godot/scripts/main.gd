@@ -8,6 +8,7 @@ signal modal_closed(result)
 
 const STEP = 1.0 / 60.0
 const DEAD_FADE_AT = 120.0  # ms: düşüş görünür, sonra yenilgi ekranı gelir
+const CARD_GUARD = 300.0  # ms: tırmanışı başlatan basış kartı da seçmesin
 const RESTART_AFTER = 450.0  # ms: yanlışlıkla basmayı önler ama bekletmez
 const PAUSE_RECT = Rect2(342, 14, 36, 36)
 
@@ -29,6 +30,8 @@ var share_state = null
 var last_unlocks = []
 var last_run_result = null
 var confirm_wipe = false  # ayarlarda sıfırlama onayı açık mı
+var card_at = 1  # klavyeyle seçili başlangıç kartı
+var dealt_at = 0
 var settings_notice = ""  # ayarlar ekranında kısa bilgi metni
 var daily_banner = null  # yeni gün açılışında gösterilen günlük ödül bilgisi
 var last_run_crystals = null  # son oyunda kazanılan kristal dökümü
@@ -133,6 +136,13 @@ var world = World.new({
 	"tutorial_done": _on_tutorial_done,
 	"death": _on_death,
 	"light_low": _on_light_low,
+	"burst": _on_burst,
+	"torch": func(run): Sfx.sfx_torch(run),
+	"blaze": _on_milestone,
+	"hunter": func(): Sfx.sfx_hunter(),
+	"hunter_hit": _on_hunter_hit,
+	"hunter_burn": func(): Sfx.sfx_lantern(),
+	"escape": func(): Sfx.sfx_escape(),
 })
 
 
@@ -144,7 +154,11 @@ func start_game(mode = "classic"):
 	# Öğretici yalnızca klasik moddaki ilk oyunda, bir kez
 	var record_floor = Store.daily_tower_status().best_floor if mode == "daily" else Store.stats().best_floor
 	Sfx.resume()
-	world.start(mode == "classic" and (not Store.tutorial_done()), { "mode": mode, "record_floor": record_floor })
+	# Günün Kulesi herkese aynı olsun, ilk oyun sade kalsın diye kartlar yalnız klasik modda
+	var cards = RunCards.deal() if mode == "classic" and Store.tutorial_done() else []
+	world.start(mode == "classic" and (not Store.tutorial_done()), { "mode": mode, "record_floor": record_floor, "cards": cards })
+	card_at = 1
+	dealt_at = Util.now()
 	screen = "game"
 	last_run = null
 	last_unlocks = []
@@ -313,6 +327,10 @@ func do_action(action):
 	Sfx.sfx_ui()
 	if action == "play":
 		return start_game("daily" if screen == "game" and world.mode == "daily" else "classic")
+	if action.begins_with("card:"):
+		world.choose(Util.slice(action, 5))
+		resync()
+		return
 	if action == "play-daily":
 		return start_game("daily")
 	if action == "menu":
@@ -550,6 +568,8 @@ func render(alpha):
 			"daily_tower": Store.daily_tower_status(),
 			"open_quests": open_quests,
 		})
+	elif world.state == World.STATE.CHOOSE:
+		regions = DarkScreens.draw_cards(c, { "cards": world.dealt, "at": card_at, "age": (Util.now() - dealt_at) / 1000.0, "touch": GameInput.is_touch })
 	elif world.state == World.STATE.PAUSED:
 		regions = Screens.draw_pause(c, { "world": world })
 	elif world.state == World.STATE.DEAD:
@@ -682,6 +702,16 @@ func _on_magnet():
 func _on_falcon():
 	Sfx.sfx_falcon()
 	Platform.haptic_combo(2)
+
+
+func _on_burst():
+	Sfx.sfx_burst()
+	Platform.haptic_combo(4)
+
+
+func _on_hunter_hit():
+	Sfx.sfx_hunter_hit()
+	Platform.haptic_death()
 
 
 func _on_light_low():
@@ -1017,6 +1047,15 @@ func step():
 		start_game("classic")
 	elif screen == "game" and world.state == World.STATE.DEAD and input.any_edge and can_restart():
 		start_game(world.mode)
+	elif screen == "game" and world.state == World.STATE.CHOOSE:
+		if input.right_edge or input.left_edge:
+			card_at = posmod(card_at + (1 if input.right_edge else -1), world.dealt.size())
+			Sfx.sfx_ui()
+		elif input.jump_edge and Util.now() - dealt_at > CARD_GUARD:
+			do_action("card:" + world.dealt[card_at])
+		elif input.pause_edge:
+			to_menu()
+		world.update()
 	elif screen == "game":
 		world.update()
 	GameInput.consume_edges()

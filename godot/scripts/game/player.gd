@@ -47,6 +47,7 @@ var jumped_this_air
 var dash_ready
 var dash_glow
 var in_wind
+var knocked  # avcı çarptı: kaç kare daha katlara tutunamaz
 
 
 func _init():
@@ -109,6 +110,7 @@ func reset():
 	jumped_this_air = false  # bu havalanma gerçek zıplamayla mı başladı (düşerek değil)
 	dash_ready = true  # havada ZIPLA ile tek kullanımlık yatay Buz Atılımı hazır mı
 	dash_glow = 0  # atılım sonrası kısa parlama sayacı
+	knocked = 0
 	in_wind = false  # şu an dikey rüzgâr sütunu içinde mi
 
 ## Havada coin, altın veya fener toplanınca Buz Atılımı hakkını yeniler.
@@ -275,7 +277,9 @@ func update(input, tower, events):
 	var was_on_ground = on_ground
 	on_ground = false
 	ground_floor = null
-	if vy >= 0:
+	if knocked > 0:
+		knocked -= 1
+	elif vy >= 0:
 		var f = tower.collide(x, y, prev_bottom, half, h / 2.0)
 		if f:
 			var impact_vy = vy  # iniş hızını sıfırlamadan önce sakla
