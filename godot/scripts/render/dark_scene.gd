@@ -48,7 +48,8 @@ var dark_top := H - 40.0
 var lamp := Vector2.ZERO  # ışığın dünya konumu
 var lamp_trail = []
 var tower_ref = null
-var cloak = null  # giyilen pelerin (LightLantern.CLOAKS) veya karakterin rengi için null
+var cloak = null  # giyilen pelerin (color alanı olan) veya karakterin rengi için null
+var lantern = null  # takılı fener ışığı (Cosmetics) veya kor rengi için null
 
 
 # ---------- dokular ----------
@@ -123,15 +124,12 @@ func draw(c, world, alpha, in_game, flash_on):
 	var lx = lamp.x
 	var ly = lamp.y - cam
 
-	var per = 890.0 / 1.8
-	var o = fposmod(-cam * 0.3, per)
-	for i in range(-1, 2):
-		c.draw_tinted(ART.tower, Rect2(0, i * per + o, W, per + 0.6), Rect2(0, 0, 720, 890), Color.WHITE)
+	tower(c, cam * 0.3)
 	if tint.a > 0.004:
 		c.fill_style = Color(Color.from_hsv(tint.h, minf(1.0, tint.s * 1.25 + 0.15), tint.v * 0.42), minf(tint.a * 0.95, 0.5))
 		c.fill_rect(0, 0, W, H)
 	if alive and not lighting:
-		glow(c, lx, ly, 200 + p.power * 40, AMBER, 0.28)
+		glow(c, lx, ly, 200 + p.power * 40, amber(), 0.28)
 	_motes(c, cam)
 	_updrafts(c, world.tower, cam)
 	if in_game:
@@ -143,7 +141,8 @@ func draw(c, world, alpha, in_game, flash_on):
 	_nova(c, world.frost_nova, cam)
 	_debris(c, world.bursts, cam)
 	if lighting:
-		_light(c, world, cam, dt, alive)
+		light_power = lerpf(light_power, 1.0 + p.power * 0.25 if alive else 0.0, 1.0 - exp(-dt * 5.0))
+		light(c, world.tower.floors, cam, Vector2(lx, ly), light_power)
 	_pickups(c, world.tower, cam)
 	_specials(c, world.tower, cam)
 	_crow(c, world.falcon, cam)
@@ -158,6 +157,29 @@ func draw(c, world, alpha, in_game, flash_on):
 		c.fill_style = Color(Cv.col(world.flash.color).lerp(FLAME, 0.7), world.flash.alpha * 0.7)
 		c.fill_rect(0, 0, W, H)
 	_popups(c, world.popups)
+
+
+## Fenerin çevreye verdiği parıltının rengi.
+func amber():
+	return Color(lantern.color).lightened(0.08) if lantern else AMBER
+
+
+## Renkli ışıkta fenerin camı da o renge döner. k: kahramanın büyütmesi.
+func flame(c, x, y, k):
+	if lantern == null:
+		return
+	var color = Color(lantern.color)
+	glow(c, x, y + 1.8 * k, 10.5 * k, color, 1.0)
+	glow(c, x, y + 1.8 * k, 8.5 * k, color, 0.9)
+	glow(c, x, y + 1.0 * k, 5.0 * k, color.lightened(0.6), 0.95)
+
+
+## Kesintisiz yinelenen kule. scroll: ne kadar yukarı çıkıldığı.
+func tower(c, scroll):
+	var per = 890.0 / 1.8
+	var o = fposmod(-scroll, per)
+	for i in range(-1, 2):
+		c.draw_tinted(ART.tower, Rect2(0, i * per + o, W, per + 0.6), Rect2(0, 0, 720, 890), Color.WHITE)
 
 
 ## Kareler arasında yumuşak ilerleyen değerler: ışık ve izi, bölge rengi.
@@ -251,8 +273,8 @@ func _warm(c, x, w, y, lx, ly, lit):
 	var a = max(x, cx - 72)
 	var b = min(x + w, cx + 72)
 	var src = Rect2((a - cx + 72) / 144.0 * 128.0, 63, (b - a) / 144.0 * 128.0, 2)
-	c.draw_tinted(glow_tex, Rect2(a, y - 1.2, b - a, 3), src, Color(1, 0.82, 0.56, k))
-	c.draw_tinted(glow_tex, Rect2(a, y + 1.8, b - a, 8), src, Color(AMBER, k * 0.35))
+	c.draw_tinted(glow_tex, Rect2(a, y - 1.2, b - a, 3), src, Color(amber().lightened(0.3), k))
+	c.draw_tinted(glow_tex, Rect2(a, y + 1.8, b - a, 8), src, Color(amber(), k * 0.35))
 
 
 static func chev(c, m, y, s, col, lw = 1.6):
@@ -637,7 +659,7 @@ func _carrier(c, world, cam, alpha, in_game):
 		var k = 1 - i / float(TRAIL)
 		var q = lamp_trail[i]
 		if q.distance_to(lamp) > 4:
-			glow(c, q.x, q.y - cam, 5 + 9 * k, AMBER, k * (0.22 + power * 0.42))
+			glow(c, q.x, q.y - cam, 5 + 9 * k, amber(), k * (0.22 + power * 0.42))
 
 	c.save()
 	c.translate(x, y)
@@ -659,13 +681,14 @@ func _carrier(c, world, cam, alpha, in_game):
 	var breath = sin(t * 2.4) * 0.02 if p.on_ground and abs(p.vx) < 0.4 else 0.0
 	var sq = p.squash + breath
 	c.scale(1.0 / sq, sq)
-	_hero(c, p, _cloak_color(p))
+	_hero(c, p, cloak_color(p.look))
 	c.restore()
 
 	var fl = 1 + sin(t * 11) * 0.04 + sin(t * 17.3) * 0.03
 	var ly = lamp.y - cam + dip
 	var warm = 1.25 if world.combo.active else 1.0
-	glow(c, lamp.x, ly, (30 + power * 20) * fl * warm, AMBER, 0.34 if lighting else 0.5)
+	flame(c, lamp.x, ly, 1.0)
+	glow(c, lamp.x, ly, (30 + power * 20) * fl * warm, amber(), 0.34 if lighting else 0.5)
 
 	if world.fever:  # yüksek combo: ışığın çevresinde dönen kıvılcımlar
 		for i in 5:
@@ -741,10 +764,12 @@ static func _hero_frame(c, i, color):
 
 
 ## Giyilen pelerin, yoksa seçili karakterin rengi. İlk karakter resimdeki kırmızıyı giyer.
-func _cloak_color(p):
-	if cloak:
-		return cloak.color
-	return null if p.look.body == Characters.CHARACTERS[0].look.body else p.look.body
+func cloak_color(look):
+	return cloak.color if cloak else character_color(look)
+
+
+static func character_color(look):
+	return null if look.body == Characters.CHARACTERS[0].look.body else look.body
 
 
 ## Ekranlarda duran kahraman. (x, y) ayak noktası; look null ise yalnız silueti görünür.
@@ -753,7 +778,8 @@ func portrait(c, x, y, s, look):
 	c.translate(x, y)
 	c.scale(s * 0.8, s * 0.8)
 	if look:
-		glow(c, 17.6, -41.5, 17, AMBER, 0.6)
+		flame(c, 17.6, -41.5, 1.0)
+		glow(c, 17.6, -41.5, 17, amber(), 0.6)
 		_hero_frame(c, 0, null if look.color == Characters.CHARACTERS[0].look.body else look.color)
 	else:
 		glow(c, 0, -30, 40, Color("#5f86c4"), 0.55)
@@ -797,7 +823,7 @@ func _darkness(c, world, cam, dt, alive, lx, ly):
 			c.fill_style = Color(0.73, 0.82, 0.78, 0.32 * clampf((H + 20 - fy) / 90.0, 0.25, 1))
 			c.fill_rect(f.x, fy - 1, f.w, 2)
 	if alive and ly > top - 60:  # kahraman içindeyken ışığı karanlığı deler
-		glow(c, lx, ly, 74, AMBER, 0.5)
+		glow(c, lx, ly, 74, amber(), 0.5)
 		c.fill_style = "#fffaf0"
 		c.begin_path()
 		c.arc(lx, ly, 3.2, 0, TAU)
@@ -910,6 +936,7 @@ func tutorial(c, text, progress, fade):
 
 # ---------- fener ışığı ve gölgeler ----------
 const MAX_BOX = 20
+const EMBER = Color(1.0, 0.62, 0.27)
 const EMIT = {
 	"spring": Color(0.95, 0.16, 0.16),
 	"moving": Color(0.10, 0.62, 0.85),
@@ -917,15 +944,14 @@ const EMIT = {
 	"normal": Color(0, 0, 0),
 }
 
-func _light(c, world, cam, dt, alive):
+## Buraya kadar çizilen sahneyi aydınlatır. at: fenerin ekrandaki yeri.
+func light(c, floors, cam, at, strength):
 	if light_mat == null:
 		light_mat = ShaderMaterial.new()
 		light_mat.shader = load("res://scripts/render/lantern_light.gdshader")
-	light_power = lerpf(light_power, 1.0 + world.player.power * 0.25 if alive else 0.0, 1.0 - exp(-dt * 5.0))
-	var at = Vector2(lamp.x, lamp.y - cam)
 	var boxes = PackedVector4Array()
 	var emits = PackedVector4Array()
-	for f in world.tower.floors:
+	for f in floors:
 		var y = f.y - cam
 		if f.broken or y < -60 or y > H + 20:
 			continue
@@ -934,7 +960,7 @@ func _light(c, world, cam, dt, alive):
 		for s in pieces:
 			if boxes.size() >= MAX_BOX:
 				break
-			var r = Rect2(f.x + s[0], y, s[1] - s[0], 120.0 if f.ground else 31.6)
+			var r = Rect2(f.x + s[0], y, s[1] - s[0], 120.0 if f.ground else Util.nn(Util.g(f, "h"), 31.6))
 			# fener platformun içinden geçerken gölge birden sönmesin
 			var q = (at - r.get_center()).abs() - r.size / 2.0
 			var out = Vector2(maxf(q.x, 0), maxf(q.y, 0)).length() + minf(maxf(q.x, q.y), 0)
@@ -945,7 +971,8 @@ func _light(c, world, cam, dt, alive):
 	emits.resize(MAX_BOX)
 	light_mat.set_shader_parameter("size", Vector2(W, H))
 	light_mat.set_shader_parameter("lamp", at)
-	light_mat.set_shader_parameter("power", light_power * (1 + sin(t * 11) * 0.03 + sin(t * 17.3) * 0.025))
+	light_mat.set_shader_parameter("warm", Color(lantern.color) if lantern else EMBER)
+	light_mat.set_shader_parameter("power", strength * (1 + sin(t * 11) * 0.03 + sin(t * 17.3) * 0.025))
 	light_mat.set_shader_parameter("count", n)
 	light_mat.set_shader_parameter("boxes", boxes)
 	light_mat.set_shader_parameter("emits", emits)

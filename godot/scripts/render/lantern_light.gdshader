@@ -11,7 +11,7 @@ uniform int count = 0;
 uniform vec4 boxes[MAX_BOX];   // x, y, sağ, alt
 uniform vec4 emits[MAX_BOX];   // rgb: kendi ışığı, a: gölge gücü
 
-const vec3 WARM = vec3(1.0, 0.62, 0.27);
+uniform vec3 warm = vec3(1.0, 0.62, 0.27);  // fenerin rengi
 
 float lum(vec3 c) { return dot(c, vec3(0.30, 0.55, 0.15)); }
 
@@ -63,9 +63,9 @@ void fragment() {
 	// ışık kendi rengini taşır: mavi taş sıcak ışıkta yeşile kaymaz
 	vec3 stone = mix(base, vec3(lum(base)) * 1.25, 0.62 * clamp(lit * 1.6, 0.0, 1.0) * (1.0 - inside));
 	float near = mix(0.55, 1.0, smoothstep(10.0, 70.0, d));  // ışığın dibi beyaza patlamasın
-	vec3 col = stone * (ambient + WARM * lit * near * relief * mix(2.0, 1.9, inside) + glow * 1.1);
+	vec3 col = stone * (ambient + warm * lit * near * relief * mix(2.0, 1.9, inside) + glow * 1.1);
 	// havadaki toz ışığı tutar: gölgeler huzme gibi görünür
-	col += WARM * (exp(-d / 80.0) * 0.20 + fall * 0.055) * light * power * (1.0 - inside * 0.75);
+	col += warm * (exp(-d / 80.0) * 0.20 + fall * 0.055) * light * power * (1.0 - inside * 0.75);
 	col += glow * 0.16 * (1.0 - inside);
 
 	// parıltı: yalnızca parlak yerlerden taşar

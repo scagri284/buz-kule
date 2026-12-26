@@ -25,6 +25,17 @@ static func panel(c, x, y, w, h, r, color):
 	c.fill()
 
 
+## Menü ve mağazadaki altın düğmenin zemini.
+static func gold_panel(k, h):
+	panel(k, 40, 5, 320, h, 16, "#5a2c10")
+	panel(k, 40, 0, 320, h, 16, DarkScene.vgrad(k, 0, h, [[0, "#ffd27a"], [0.5, "#f4a63a"], [1, "#d97a22"]]))
+	k.stroke_style = "rgba(255,240,205,.75)"
+	k.line_width = 1.4
+	k.begin_path()
+	k.round_rect(43.5, 3.5, 313, h - 7, 13)
+	k.stroke()
+
+
 static func big_button(c, regions, y, label, action, hint = ""):
 	var press = 2.0 * (0.5 + 0.5 * sin(Util.now() * 0.004))
 	c.cached(["dk_big", label, hint], 0, y - press, func(k):
@@ -251,5 +262,9 @@ static func draw_cloaks(c, o):
 		if have and not worn:
 			regions.append({ "x": x, "y": y, "w": 112, "h": 116, "action": "cloak:" + Util.s(Util.either(k.id, "")) })
 	odds(c, 612)
-	small_button(c, regions, 122, 643, 156, "GERİ", "cloaks-back")
+	if o.from_menu:
+		small_button(c, regions, 40, 643, 156, "KARAKTER", "characters")
+		small_button(c, regions, 204, 643, 156, "GERİ", "cloaks-back")
+	else:
+		small_button(c, regions, 122, 643, 156, "GERİ", "cloaks-back")
 	return regions

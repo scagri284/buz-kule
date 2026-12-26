@@ -42,9 +42,10 @@ const PICKUP_CHANCE = {
 
 # --- Mağaza fiyatları (Aşama 3) ---
 const SHOP_PRICES = {
-	"common": { "crystals": 500, "ads": 2 },
-	"rare": { "crystals": 1500, "ads": 5 },
-	"legendary": { "crystals": 4000, "price_label": "89,99 TL", "product_id": "buz_sovalyesi" },
+	"common": 500,
+	"rare": 1500,
+	# gerçek parayla alınmış eski ürünler: şimdilik satılmaz, hakları korunur
+	"legendary": { "price_label": "89,99 TL", "product_id": "buz_sovalyesi" },
 	"starter_pack": {
 		"price_label": "59,99 TL",
 		"bonus_crystals": 1500,

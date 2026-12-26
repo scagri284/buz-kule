@@ -959,7 +959,7 @@ func _gradient_text(text, s, xf):
 	var height = s[3] * 1.3 * _t.get_scale().y
 	var inv = _t.affine_inverse()
 	var d = gr.p1 - gr.p0
-	var step = 2.0
+	var step = 1.0 if height > 90.0 else 2.0  # büyük yazıda şeritler belli olmasın
 	var y = floorf(top)
 	while y < top + height:
 		var band = Rect2(-1000, y, 4000, step)

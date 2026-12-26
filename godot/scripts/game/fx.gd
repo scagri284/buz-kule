@@ -162,6 +162,16 @@ class TrailParticles extends RefCounted:
 			p.vy = -0.8 - randf() * 0.7
 			p.r = 3.0 + randf() * 1.5
 			p.decay = 0.055
+		elif trail_id == "ates-bocegi":
+			p.vx = (randf() - 0.5) * 1.4
+			p.vy = (randf() - 0.5) * 1.2
+			p.r = 2.6 + randf() * 1.2
+			p.decay = 0.03
+		elif trail_id == "kuzgun-tuyu":
+			p.vx = (randf() - 0.5) * 0.9
+			p.vy = 0.5 + randf() * 0.4
+			p.r = 3.4 + randf() * 1.2
+			p.decay = 0.032
 		else:
 			# yildiz-izi
 			p.vx = (randf() - 0.5) * 0.7

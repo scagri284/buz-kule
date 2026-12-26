@@ -14,6 +14,8 @@ const PAUSE_RECT = Rect2(342, 14, 36, 36)
 var cv = Cv.new()
 var renderer = null
 var scene = DarkScene.new()
+var menu = DarkMenu.new()
+var cloaks_from = "game"  # pelerinler ekranını açan yer: menu | game
 var acc = 0.0
 var modal = null
 
@@ -30,9 +32,9 @@ var confirm_wipe = false  # ayarlarda sıfırlama onayı açık mı
 var settings_notice = ""  # ayarlar ekranında kısa bilgi metni
 var daily_banner = null  # yeni gün açılışında gösterilen günlük ödül bilgisi
 var last_run_crystals = null  # son oyunda kazanılan kristal dökümü
-var shop_tab = Cosmetics.SLOTS.ACCESSORY  # mağazada aktif sekme
+var shop_tab = "cloak"  # mağazada açık sekme
 var rewards_tab = "quests"  # ödüller ekranında aktif sekme (quests | achievements)
-var shop_confirm_item = null  # satın alma onayı bekleyen kozmetik
+var shop_picked = null  # mağazada denenen ürün
 var shop_notice = ""  # mağaza ekranı durum mesajı
 var age_input = ""  # yaş ekranında geçici girilen rakamlar (kaydedilmez!)
 var age_error = ""  # geçersiz yıl uyarısı
@@ -151,7 +153,7 @@ func start_game(mode = "classic"):
 	dead_feedback = null
 	reward_view = null
 	daily_banner = null
-	shop_confirm_item = null
+	shop_picked = null
 	shop_notice = ""
 	share_state = null
 	start_crystal_count(Store.crystals(), 0, Store.crystals())
@@ -177,7 +179,7 @@ func to_menu():
 	reward_view = null
 	confirm_wipe = false
 	settings_notice = ""
-	shop_confirm_item = null
+	shop_picked = null
 	shop_notice = ""
 	dead_feedback = null
 	world.set_cosmetics(Store.equipped_cosmetics())
@@ -263,44 +265,6 @@ func handle_ad_double_crystals():
 	dead_feedback = { "ok": true, "text": "+" + Util.s(bonus.added) + " bonus kristal eklendi!" }
 
 
-func handle_shop_cosmetic_ad(item_id):
-	if busy_modal:
-		return
-	var item = Cosmetics.get_cosmetic(item_id)
-	if (not item) or (not item.ads) or Store.has_cosmetic(item.id):
-		return
-
-	var check = Store.can_watch_ad("shop-cosmetic")
-	if not check.ok:
-		shop_notice = check.message
-		return
-
-	var cur = Store.ad_progress_for(item.id)
-	busy_modal = true
-	Sfx.suspend()
-	var res = await Ads.show_rewarded_ad({
-		"placement": "shop-cosmetic",
-		"label": item.name,
-		"reward_text": "İlerleme " + Util.s(cur + 1) + "/" + Util.s(item.ads),
-	})
-	Sfx.resume()
-	busy_modal = false
-
-	if not res.ok:
-		shop_notice = res.message
-		return
-
-	Store.record_ad_watched("shop-cosmetic")
-	var prog = Store.increment_cosmetic_ad_progress(item.id)
-	if prog.unlocked:
-		world.set_cosmetics(Store.equipped_cosmetics())
-		Sfx.sfx_record()
-		shop_notice = Util.s(item.name) + " açıldı ve takıldı!"
-	else:
-		Sfx.sfx_crystal(0.7)
-		shop_notice = Util.s(item.name) + ": " + Util.s(prog.progress) + "/" + Util.s(prog.required) + " reklam"
-
-
 func handle_shop_crystal_ad():
 	if busy_modal:
 		return
@@ -328,57 +292,6 @@ func handle_shop_crystal_ad():
 	var grant = Store.add_crystals(Economy.AD_REWARDS.shop_crystals)
 	start_crystal_count(grant.balance, grant.added, before)
 	shop_notice = "+" + Util.s(grant.added) + " kristal eklendi (" + Util.s(st.shop_crystals_today) + "/" + Util.s(st.shop_crystal_limit) + ")"
-
-
-func handle_real_money_purchase(product_id):
-	if busy_modal:
-		return
-	# 13 yaş altı veya yaşı bilinmeyen oyuncularda gerçek para teklifleri kapalıdır
-	if not Economy.can_show_real_money(Store.age_group()):
-		return
-
-	var meta = null
-	if product_id == Economy.SHOP_PRICES.legendary.product_id:
-		if Store.has_cosmetic("buz-sovalyesi"):
-			shop_notice = "Buz Şövalyesi zaten sende var."
-			return
-		meta = {
-			"product_id": product_id,
-			"name": "Buz Şövalyesi",
-			"price_label": Economy.SHOP_PRICES.legendary.price_label,
-			"desc": "Efsanevi kristal zırh kostümü",
-		}
-	elif product_id == Economy.SHOP_PRICES.starter_pack.product_id:
-		if Store.has_product(product_id):
-			shop_notice = "Başlangıç Paketi tek seferliktir."
-			return
-		meta = {
-			"product_id": product_id,
-			"name": Cosmetics.STARTER_PACK.name,
-			"price_label": Cosmetics.STARTER_PACK.price_label,
-			"desc": Cosmetics.STARTER_PACK.desc,
-		}
-	if not meta:
-		return
-
-	busy_modal = true
-	Sfx.suspend()
-	var res = await Purchases.purchase_product(meta)
-	Sfx.resume()
-	busy_modal = false
-
-	if not res.ok:
-		shop_notice = res.message
-		return
-
-	var before = Store.crystals()
-	var grant = Store.grant_real_money_product(product_id)
-	if grant.ok:
-		world.set_cosmetics(Store.equipped_cosmetics())
-		if grant.bonus_crystals > 0:
-			start_crystal_count(Store.crystals(), grant.bonus_crystals, before)
-		Sfx.sfx_record()
-	shop_notice = grant.message
 
 
 func handle_restore_purchases():
@@ -414,10 +327,13 @@ func do_action(action):
 		reward_view = null
 		return
 	if action == "cloaks":
+		cloaks_from = screen
 		screen = "cloaks"
 		reward_view = null
 		return
 	if action == "cloaks-back":
+		if cloaks_from == "menu":
+			return to_menu()
 		screen = "game"
 		return
 	if action.begins_with("cloak:"):
@@ -448,56 +364,36 @@ func do_action(action):
 		return
 	if action == "shop":
 		screen = "shop"
-		shop_confirm_item = null
-		shop_notice = ""
+		shop_picked = null
+		var back = Store.take_refund_note()
+		shop_notice = "Eski eşyaların kalktı: +" + Util.s(back) + " kristal geri verildi" if back > 0 else ""
 		return
 	if action.begins_with("shop-tab:"):
 		shop_tab = Util.slice(action, 9)
-		shop_confirm_item = null
+		shop_picked = null
 		shop_notice = ""
 		return
-	if action.begins_with("shop-buy-ask:"):
-		var item = Cosmetics.get_cosmetic(Util.slice(action, 13))
-		if (not item) or Store.has_cosmetic(item.id):
-			return
-		var missing = max(0, Util.g(item, "crystals") - Store.crystals())
-		if missing > 0:
-			shop_notice = Util.s(missing) + " kristal eksik"
-			return
-		shop_confirm_item = item
+	if action.begins_with("shop-pick:"):
+		shop_picked = Util.slice(action, 10)
 		shop_notice = ""
 		return
-	if action == "shop-buy-cancel":
-		shop_confirm_item = null
-		return
-	if action == "shop-buy-confirm":
-		if not shop_confirm_item:
-			return
-		var res = Store.buy_cosmetic_with_crystals(shop_confirm_item.id)
-		shop_confirm_item = null
+	if action.begins_with("shop-buy:"):
+		var res = Store.buy_cosmetic_with_crystals(Util.slice(action, 9))
 		if res.ok:
 			start_crystal_count(res.balance, 0, res.balance)
 			world.set_cosmetics(Store.equipped_cosmetics())
 			Sfx.sfx_record()
-			shop_notice = Util.s(res.item.name) + " alındı ve takıldı"
+			shop_notice = Util.s(res.item.name) + " artık senin!"
 		elif res.reason == "insufficient":
 			shop_notice = Util.s(res.missing) + " kristal eksik"
 		return
-	if action.begins_with("shop-equip:"):
-		var id = Util.slice(action, 11)
-		if Store.equip_cosmetic(id):
-			world.set_cosmetics(Store.equipped_cosmetics())
-			var item = Cosmetics.get_cosmetic(id)
-			shop_notice = Util.s(item.name) + " takıldı" if item else ""
-		return
-	if action.begins_with("shop-unequip:"):
-		var slot = Util.slice(action, 13)
-		Store.unequip_cosmetic(slot)
+	if action.begins_with("shop-use:"):
+		var id = Util.slice(action, 9)
+		if id == "":
+			Store.unequip_cosmetic(shop_tab)
+		else:
+			Store.equip_cosmetic(id)
 		world.set_cosmetics(Store.equipped_cosmetics())
-		shop_notice = "Eşya çıkarıldı"
-		return
-	if action.begins_with("shop-ad:"):
-		handle_shop_cosmetic_ad(Util.slice(action, 8))
 		return
 	if action == "shop-free-crystals":
 		handle_shop_crystal_ad()
@@ -538,9 +434,6 @@ func do_action(action):
 		age_input = ""
 		age_error = ""
 		to_menu()
-		return
-	if action.begins_with("shop-rm:"):
-		handle_real_money_purchase(Util.slice(action, 8))
 		return
 	if action == "share":
 		do_share()
@@ -593,8 +486,10 @@ func render(alpha):
 	var effects = Store.settings()
 	renderer.begin(world.shake if effects.shake else 0)
 
-	scene.cloak = LightLantern.get_cloak(Store.lantern().worn)
-	scene.draw(c, world, alpha, screen == "game", effects.flash)
+	scene.cloak = Store.worn_cloak()
+	scene.lantern = Cosmetics.get_cosmetic(Store.equipped_cosmetics().light)
+	if screen != "menu" and screen != "shop":  # bu ikisi kendi sahnesini çizer
+		scene.draw(c, world, alpha, screen == "game", effects.flash)
 
 	regions = []
 	var st = Store.stats()
@@ -611,8 +506,9 @@ func render(alpha):
 	elif screen == "cloaks":
 		regions = DarkScreens.draw_cloaks(c, {
 			"scene": scene,
+			"from_menu": cloaks_from == "menu",
 			"owned": Store.lantern().cloaks,
-			"worn": Store.lantern().worn,
+			"worn": Store.lantern().worn if Store.lantern().worn or not Store.worn_cloak() else "shop",
 			"own_color": Characters.get_character(Store.character()).look.body,
 		})
 	elif screen == "scores":
@@ -628,30 +524,30 @@ func render(alpha):
 			"crystals": crystal_anim.shown,
 		})
 	elif screen == "shop":
-		regions = Screens.draw_shop(c, {
-			"crystals": crystal_anim.shown,
-			"owned": Store.owned_cosmetics(),
-			"equipped": Store.equipped_cosmetics(),
-			"ad_progress": Store.ad_progress_map(),
-			"ad_info": Store.ad_status(),
+		regions = DarkShop.draw(c, {
+			"scene": scene,
+			"look": Characters.get_character(Store.character()).look,
 			"tab": shop_tab,
-			"character": Characters.get_character(Store.character()),
-			"confirm_buy": shop_confirm_item,
+			"picked": shop_picked,
+			"crystals": crystal_anim.shown,
+			"balance": Store.crystals(),
+			"owned": Store.owned_cosmetics(),
+			# fenerden çıkan pelerin giyiliyse "Kendi rengin" takılı görünmesin
+			"equipped": Util.merged([Store.equipped_cosmetics(), { "cloak": Util.g(Store.worn_cloak(), "id") }]),
+			"ad_info": Store.ad_status(),
 			"notice": shop_notice,
-			"hide_real_money": not Economy.can_show_real_money(Store.age_group()),
 		})
 	elif screen == "menu":
 		var quests = Store.daily_quest_list()
 		var open_quests = quests.filter(func(q): return not q.done).size()
-		regions = Screens.draw_menu(c, {
+		regions = menu.draw(c, {
+			"scene": scene,
+			"look": Characters.get_character(Store.character()).look,
 			"stats": st,
-			"is_touch": GameInput.is_touch,
 			"crystals": crystal_anim.shown,
 			"daily_banner": daily_banner,
 			"daily_tower": Store.daily_tower_status(),
 			"open_quests": open_quests,
-			"character": Characters.get_character(Store.character()),
-			"cosmetics": Store.equipped_cosmetics(),
 		})
 	elif world.state == World.STATE.PAUSED:
 		regions = Screens.draw_pause(c, { "world": world })

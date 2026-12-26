@@ -45,11 +45,11 @@ static var DEFAULTS = {
 	"cosmetics": {
 		"owned": [],  # sahip olunan kozmetik id'leri
 		"equipped": {
-			"accessory": null,
+			"cloak": null,
+			"light": null,
 			"trail": null,
-			"costume": null,
 		},
-		"ad_progress": {},  # { [itemId]: izlenenReklamSayisi }
+		"refund": 0,  # kaldırılan eşyalar için iade edilen, oyuncuya henüz söylenmemiş kristal
 	},
 	# Yalnızca yaş grubu saklanır; doğum yılı kesinlikle kaydedilmez
 	"age_group": Economy.AGE_GROUPS.UNKNOWN,
@@ -113,19 +113,19 @@ static func normalize_cache():
 		cache.cosmetics = DEFAULTS.cosmetics.duplicate(true)
 	if not (Util.g(cache.cosmetics, "owned") is Array):
 		cache.cosmetics.owned = []
-	if (not cache.cosmetics.equipped) or not (Util.g(cache.cosmetics, "equipped") is Dictionary):
-		cache.cosmetics.equipped = { "accessory": null, "trail": null, "costume": null }
-	if (not cache.cosmetics.ad_progress) or not (Util.g(cache.cosmetics, "ad_progress") is Dictionary):
-		cache.cosmetics.ad_progress = {}
+	if not (Util.g(cache.cosmetics, "equipped") is Dictionary):
+		cache.cosmetics.equipped = {}
 	# Gerçek parayla alınan kozmetikler her zaman sahip olunanlar listesinde bulunsun
 	for cid in cache.purchases.cosmetics:
 		if not (cid in cache.cosmetics.owned):
 			cache.cosmetics.owned.append(cid)
+	_refund_retired()
 	# Yalnızca sahip olunan ve geçerli eşyalar takılı kalabilir
+	var equipped = {}
 	for slot in Cosmetics.SLOTS.values():
-		var id = cache.cosmetics.equipped[slot]
-		if id and ((not (id in cache.cosmetics.owned)) or (not Cosmetics.get_cosmetic(id))):
-			cache.cosmetics.equipped[slot] = null
+		var item = Cosmetics.get_cosmetic(Util.g(cache.cosmetics.equipped, slot))
+		equipped[slot] = item.id if item and item.slot == slot and item.id in cache.cosmetics.owned else null
+	cache.cosmetics.equipped = equipped
 	# Yaş grubu geçersizse güvenli varsayılana (unknown) düş
 	if not (cache.age_group in Economy.AGE_GROUPS.values()):
 		cache.age_group = Economy.AGE_GROUPS.UNKNOWN
@@ -150,6 +150,37 @@ static func normalize_cache():
 		cache.lantern.cloaks = []
 	if not (cache.lantern.worn in cache.lantern.cloaks):
 		cache.lantern.worn = null
+	if cache.lantern.worn:  # aynı anda tek pelerin giyilir
+		cache.cosmetics.equipped.cloak = null
+
+
+## Mağazadan kaldırılan eşyaların kristalini geri verir. Eşya listeden silindiği için
+## aynı iade ikinci kez yapılmaz; gerçek parayla alınanlara dokunulmaz.
+static func _refund_retired():
+	var cos = cache.cosmetics
+	var back = 0
+	for id in Cosmetics.RETIRED:
+		if id in cos.owned and not (id in cache.purchases.cosmetics):
+			cos.owned.erase(id)
+			back += Cosmetics.RETIRED[id]
+	# yarım kalmış "reklamla aç" ilerlemesi de kristale döner
+	var watched = Util.g(cos, "ad_progress")
+	if watched is Dictionary:
+		for id in watched:
+			if (Cosmetics.RETIRED.has(id) or Cosmetics.get_cosmetic(id)) and Util.num(watched[id]) < (2 if Util.nn(Util.g(Cosmetics.RETIRED, id), 0) == 500 else 5):
+				back += clampi(int(Util.num(watched[id])), 0, 5) * Economy.AD_REWARDS.shop_crystals
+	cos.erase("ad_progress")
+	cos.refund = max(0, int(Util.num(Util.g(cos, "refund")))) + back
+	cache.economy.crystals += back
+
+
+## İade edilen kristali bir kez bildirmek için döndürür ve sıfırlar.
+static func take_refund_note():
+	var n = cache.cosmetics.refund
+	if n > 0:
+		cache.cosmetics.refund = 0
+		save()
+	return n
 
 
 static var path = "user://save.json"
@@ -324,8 +355,6 @@ static func owned_cosmetics():
 	return cache.cosmetics.owned
 static func equipped_cosmetics():
 	return cache.cosmetics.equipped
-static func ad_progress_map():
-	return cache.cosmetics.ad_progress
 
 
 static func has_cosmetic(id):
@@ -336,10 +365,6 @@ static func has_product(product_id):
 	return (product_id in cache.purchases.products)
 
 
-static func ad_progress_for(id):
-	return max(0, int(floor(Util.num(Util.g(cache.cosmetics.ad_progress, id)))))
-
-
 ## Bir kozmetiği Buz Kristali ile satın alır.
 ## Yetersiz bakiyede kaç kristal eksik olduğunu döndürür, bakiyeyi eksiye düşürmez.
 static func buy_cosmetic_with_crystals(id):
@@ -348,34 +373,14 @@ static func buy_cosmetic_with_crystals(id):
 		return { "ok": false, "reason": "invalid", "missing": 0, "balance": crystals() }
 	if has_cosmetic(id):
 		return { "ok": false, "reason": "owned", "missing": 0, "balance": crystals() }
-	if (not Util.g(item, "crystals")) or Util.g(item, "crystals") <= 0:
-		return { "ok": false, "reason": "not-for-crystals", "missing": 0, "balance": crystals() }
 
 	var paid = spend_crystals(Util.g(item, "crystals"))
 	if not paid.ok:
 		return { "ok": false, "reason": "insufficient", "missing": paid.missing, "balance": paid.balance }
 
 	cache.cosmetics.owned.append(id)
-	# Alınan kozmetik hemen o slota takılır (oyuncu isterse ÇIKAR diyebilir)
-	cache.cosmetics.equipped[item.slot] = id
-	save()
+	equip_cosmetic(id)  # alınan ürün hemen takılır
 	return { "ok": true, "item": item, "spent": paid.spent, "balance": crystals() }
-
-
-## Reklamla eşya açma ilerlemesini 1 artırır; hedef dolunca eşyayı açar.
-static func increment_cosmetic_ad_progress(id):
-	var item = Cosmetics.get_cosmetic(id)
-	if (not item) or (not item.ads) or has_cosmetic(id):
-		return { "ok": false, "progress": ad_progress_for(id), "required": Util.either(Util.g(item, "ads"), 0), "unlocked": false }
-	var next = min(item.ads, ad_progress_for(id) + 1)
-	cache.cosmetics.ad_progress[id] = next
-	var unlocked = false
-	if next >= item.ads:
-		cache.cosmetics.owned.append(id)
-		cache.cosmetics.equipped[item.slot] = id
-		unlocked = true
-	save()
-	return { "ok": true, "progress": next, "required": item.ads, "unlocked": unlocked }
 
 
 ## Sahip olunan bir kozmetiği kendi slotuna takar.
@@ -384,6 +389,8 @@ static func equip_cosmetic(id):
 	if (not item) or (not has_cosmetic(id)):
 		return false
 	cache.cosmetics.equipped[item.slot] = id
+	if item.slot == Cosmetics.SLOTS.CLOAK:
+		cache.lantern.worn = null
 	save()
 	return true
 
@@ -393,8 +400,15 @@ static func unequip_cosmetic(slot):
 	if not slot in cache.cosmetics.equipped:
 		return false
 	cache.cosmetics.equipped[slot] = null
+	if slot == Cosmetics.SLOTS.CLOAK:
+		cache.lantern.worn = null
 	save()
 	return true
+
+
+## Giyilen pelerin: fenerden çıkan veya mağazadan alınan. Yoksa null.
+static func worn_cloak():
+	return Util.either(LightLantern.get_cloak(cache.lantern.worn), Cosmetics.get_cosmetic(cache.cosmetics.equipped.cloak))
 
 
 # ---------- günlük reklam limitleri (Aşama 5) ----------
@@ -565,7 +579,7 @@ static func open_lantern(rng = Util.rand):
 	l.dry = l.dry + 1 if reward.tier == "common" else 0
 	if reward.cloak:
 		l.cloaks.append(reward.cloak)
-		l.worn = reward.cloak
+		wear_cloak(reward.cloak)
 	add_crystals(reward.crystals)
 	save()
 	return reward
@@ -576,6 +590,7 @@ static func wear_cloak(id):
 	if id != null and not (id in cache.lantern.cloaks):
 		return false
 	cache.lantern.worn = id
+	cache.cosmetics.equipped.cloak = null
 	save()
 	return true
 
@@ -591,20 +606,17 @@ static func grant_real_money_product(product_id):
 		if has_cosmetic("buz-sovalyesi"):
 			return { "ok": false, "reason": "owned", "message": "Bu kostüme zaten sahipsin." }
 		record_real_money_purchase(product_id, ["buz-sovalyesi"])
-		cache.cosmetics.equipped.costume = "buz-sovalyesi"
-		save()
 		return {
 			"ok": true,
 			"product_id": product_id,
 			"bonus_crystals": 0,
-			"message": "Buz Şövalyesi açıldı ve takıldı!",
+			"message": "Buz Şövalyesi açıldı!",
 		}
 
 	if product_id == Economy.SHOP_PRICES.starter_pack.product_id:
 		if has_product(product_id):
 			return { "ok": false, "reason": "owned", "message": "Başlangıç Paketi tek seferliktir." }
 		record_real_money_purchase(product_id, ["altin-kasif"])
-		cache.cosmetics.equipped.costume = "altin-kasif"
 		var bonus = add_crystals(Economy.SHOP_PRICES.starter_pack.bonus_crystals, "product:" + Util.s(product_id))
 		save()
 		return {

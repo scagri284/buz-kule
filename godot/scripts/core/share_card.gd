@@ -98,7 +98,7 @@ static func draw_card(c: Cv, o = {}):
 
 	# Takılı iz varsa karakterin arkasında yumuşak bir önizleme çiz
 	if Util.g(cosmetics, "trail"):
-		CosmeticArt.draw_trail_preview(c, CARD_W / 2.0 - 250, box_y + 110, cosmetics.trail, 1200, 1.9)
+		CosmeticArt.draw_trail_preview(c, CARD_W / 2.0 - 250, box_y + 110, cosmetics.trail, 1.9)
 	draw_big_character(c, CARD_W / 2.0 - 230, box_y + 105, character.look, 2.6, cosmetics)
 
 	c.text_align = "left"
@@ -127,7 +127,6 @@ static func draw_card(c: Cv, o = {}):
 	c.fill_style = "rgba(255,255,255,.75)"
 	c.font = "38px 'Bungee', Impact, sans-serif"
 	c.fill_text("GEÇEBİLİR MİSİN?", CARD_W / 2.0, 1720)
-
 
 
 static func round_rect_path(c: Cv, x, y, w, h, r):

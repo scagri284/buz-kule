@@ -80,7 +80,7 @@ func _init(handlers = {}):
 	on = handlers
 	state = STATE.MENU
 	character = Characters.get_character(Characters.DEFAULT_CHARACTER)
-	cosmetics = { "accessory": null, "trail": null, "costume": null }
+	cosmetics = { "trail": null }
 	tutorial = Tutorial.new(false)
 	reset()
 
@@ -91,9 +91,7 @@ func set_character(char_):
 ## Takılı kozmetik kimliklerini günceller (fizik değerlerini etkilemez).
 func set_cosmetics(cosmetics):
 	self.cosmetics = {
-		"accessory": Util.either(Util.g(cosmetics, "accessory"), null),
 		"trail": Util.either(Util.g(cosmetics, "trail"), null),
-		"costume": Util.either(Util.g(cosmetics, "costume"), null),
 	}
 
 func reset(opts = {}):

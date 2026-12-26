@@ -304,287 +304,6 @@ static func draw_screen_header(c: Cv, title, y = 42, align = "center", x = Confi
 	c.restore()
 
 
-# ================= MENÜ =================
-static func draw_menu(c: Cv, o = {}):
-	var stats = o.get("stats")
-	var is_touch = o.get("is_touch")
-	var crystals = o.get("crystals", 0)
-	var daily_banner = o.get("daily_banner", null)
-	var daily_tower = o.get("daily_tower", null)
-	var open_quests = o.get("open_quests", 0)
-	var character = o.get("character", null)
-	var cosmetics = o.get("cosmetics", null)
-	var regions = []
-	veil(c, 0.82)
-
-	# Üst çubuk: solda günlük seri rozeti, sağda Buz Kristali bakiyesi
-	var streak = Util.nn(Util.g(stats, "streak"), 0)
-	if streak >= 1 and (stats.runs > 0 or daily_banner):
-		var label = "🔥 " + Util.s(streak) + " GÜN SERİ"
-		c.save()
-		c.font = "700 13px " + Util.s(FONT)
-		var sw = max(88, c.measure_text(label).width + 22)
-		var sx = 20
-		var sy = 18
-		var g = c.create_linear_gradient(0, sy, 0, sy + 30)
-		g.add_color_stop(0, "rgba(255,179,71,0.24)")
-		g.add_color_stop(1, "rgba(95,48,10,0.42)")
-		c.fill_style = g
-		Renderer.round_rect(c, sx, sy, sw, 30, 15)
-		c.fill()
-		c.stroke_style = "rgba(255,196,95,0.52)"
-		c.line_width = 1.2
-		c.stroke()
-		c.fill_style = Config.COLOR.gold_hot
-		c.text_align = "center"
-		c.text_baseline = "middle"
-		c.fill_text(label, sx + sw / 2.0, sy + 15.5)
-		c.restore()
-	draw_crystal_badge(c, Config.W - 20, 18, crystals, "right")
-
-	# Yeni gün giriş ödülü bildirimi
-	if daily_banner and daily_banner.amount > 0:
-		var bw = 286
-		var bh = 28
-		var bx = Config.W / 2.0 - bw / 2.0
-		var by = 56
-		glass_card(c, bx, by, bw, bh, { "radius": 14, "highlight": true })
-		draw_crystal_icon(c, bx + 18, by + bh / 2.0, 6)
-		c.text_align = "center"
-		c.fill_style = Config.COLOR.gold_hot
-		c.font = "700 13px " + Util.s(FONT)
-		c.fill_text("GÜNLÜK GİRİŞ: +" + Util.s(daily_banner.amount) + " KRİSTAL  ·  " + Util.s(daily_banner.streak) + ". GÜN", Config.W / 2.0 + 8, by + 18.5)
-
-	# Hero Başlık: Katmanlı Buz Kule logosu
-	var title_y = 132 if daily_banner and daily_banner.amount > 0 else 126
-	c.save()
-	c.text_align = "center"
-	c.font = "38px " + Util.s(DISPLAY)
-	c.fill_style = "rgba(0,0,0,0.55)"
-	c.fill_text("BUZ KULE", Config.W / 2.0, title_y + 4)
-	var tg = c.create_linear_gradient(0, title_y - 34, 0, title_y + 4)
-	tg.add_color_stop(0, "#ffffff")
-	tg.add_color_stop(0.55, "#b7f0fc")
-	tg.add_color_stop(1, "#5ec5df")
-	c.fill_style = tg
-	c.fill_text("BUZ KULE", Config.W / 2.0, title_y)
-
-	# Alt slogan şeridi
-	var tag_text = "HIZLAN · ZIPLA · ZİRVEYE TIRMAN"
-	c.font = "700 12px " + Util.s(FONT)
-	var tag_w = c.measure_text(tag_text).width + 24
-	c.fill_style = "rgba(255,179,71,0.14)"
-	Renderer.round_rect(c, Config.W / 2.0 - tag_w / 2.0, title_y + 12, tag_w, 21, 10.5)
-	c.fill()
-	c.stroke_style = "rgba(255,196,95,0.34)"
-	c.line_width = 1
-	c.stroke()
-	c.fill_style = Config.COLOR.gold_hot
-	c.fill_text(tag_text, Config.W / 2.0, title_y + 26.5)
-	c.restore()
-
-	# Canlı Karakter Vitrini + İstatistik + Tırmanıcı Rütbesi Kartı
-	var hero_x = 24
-	var hero_y = title_y + 42
-	var hero_w = Config.W - 48
-	var hero_h = 122
-	glass_card(c, hero_x, hero_y, hero_w, hero_h, { "radius": 16 })
-
-	# Sol: Işıklı kaide üzerinde seçili karakter ve takılı kozmetikler
-	var ped_x = hero_x + 54
-	var ped_y = hero_y + 60
-	var glow = c.create_radial_gradient(ped_x, ped_y, 4, ped_x, ped_y, 42)
-	glow.add_color_stop(0, "rgba(126,242,255,0.26)")
-	glow.add_color_stop(1, "rgba(126,242,255,0)")
-	c.fill_style = glow
-	c.begin_path()
-	c.arc(ped_x, ped_y, 42, 0, PI * 2)
-	c.fill()
-
-	# Buz kaidesi
-	c.fill_style = "rgba(168,229,240,0.22)"
-	c.begin_path()
-	c.ellipse(ped_x, hero_y + 84, 30, 6.5, 0, 0, PI * 2)
-	c.fill()
-
-	var bob = sin(Util.now() / 360.0) * 2.2
-	var active_char = Util.either(character, Characters.CHARACTERS[0])
-	Renderer.draw_character_preview(c, ped_x, ped_y + bob, active_char.look, 1.44, false, cosmetics)
-
-	# Sağ: Karakter adı + Tırmanıcı Rütbesi rozeti + 3 kompakt istatistik kutusu
-	var info_x = hero_x + 104
-	var rank = Economy.rank_for_floors(Util.either(Util.g(stats, "total_floors"), 0))
-	var next_rank = Economy.next_rank_for_floors(Util.either(Util.g(stats, "total_floors"), 0))
-
-	c.text_align = "left"
-	c.fill_style = "#f2fbff"
-	c.font = "700 18px " + Util.s(FONT)
-	c.fill_text(active_char.name, info_x, hero_y + 26)
-
-	# Sağ üstte parlak Tırmanıcı Rütbesi rozeti
-	var rank_label = "★ " + Util.upper(rank.name)
-	c.font = "700 10px " + Util.s(FONT)
-	var rank_w = c.measure_text(rank_label).width + 14
-	var rank_x = hero_x + hero_w - rank_w - 10
-	c.fill_style = rank.bg
-	Renderer.round_rect(c, rank_x, hero_y + 11, rank_w, 18, 9)
-	c.fill()
-	c.stroke_style = rank.color
-	c.global_alpha = 0.55
-	c.line_width = 1
-	c.stroke()
-	c.global_alpha = 1
-	c.text_align = "center"
-	c.fill_style = rank.color
-	c.fill_text(rank_label, rank_x + rank_w / 2.0, hero_y + 23.5)
-
-	# 3 mini istatistik hücresi
-	var stat_items = [
-		["REKOR", Util.s(stats.best_floor) + ". KAT" if stats.best_floor > 0 else "—"],
-		["OYUN", Util.s(Util.either(Util.g(stats, "runs"), 0))],
-		["TOPLAM", Util.s(Util.either(Util.g(stats, "total_floors"), 0)) + " KAT"],
-	]
-	var cell_w = 73
-	var cell_gap = 6
-	for i in stat_items.size():
-		var lbl = stat_items[i][0]
-		var val = stat_items[i][1]
-		var cx = info_x + i * (cell_w + cell_gap)
-		var cy = hero_y + 37
-		c.fill_style = "rgba(4,12,22,0.52)"
-		Renderer.round_rect(c, cx, cy, cell_w, 50, 9)
-		c.fill()
-		c.stroke_style = "rgba(168,229,240,0.14)"
-		c.line_width = 1
-		c.stroke()
-
-		c.text_align = "center"
-		c.fill_style = Config.COLOR.dim
-		c.font = "700 9.5px " + Util.s(FONT)
-		c.fill_text(lbl, cx + cell_w / 2.0, cy + 16)
-		c.fill_style = Config.COLOR.gold_hot if i == 0 and stats.best_floor > 0 else Config.COLOR.ice
-		c.font = "700 14.5px " + Util.s(FONT)
-		c.fill_text(val, cx + cell_w / 2.0, cy + 36)
-
-	# Kartın altında sonraki rütbe ilerleme çubuğu
-	var r_bar_x = info_x
-	var r_bar_y = hero_y + 97
-	var r_bar_w = hero_w - 114
-	c.fill_style = "rgba(4,12,22,0.62)"
-	Renderer.round_rect(c, r_bar_x, r_bar_y, r_bar_w, 6, 3)
-	c.fill()
-	var r_pct = max(0.06, min(1, ((Util.either(Util.g(stats, "total_floors"), 0)) - rank.min_floors) / float(max(1, next_rank.min_floors - rank.min_floors)))) if next_rank else 1
-	c.fill_style = rank.color
-	Renderer.round_rect(c, r_bar_x, r_bar_y, r_bar_w * r_pct, 6, 3)
-	c.fill()
-
-	c.text_align = "left"
-	c.fill_style = Config.COLOR.dim
-	c.font = "600 10px " + Util.s(FONT)
-	var prog_text = "Sonraki: " + Util.s(next_rank.name) + " (" + Util.s(next_rank.min_floors - (Util.either(Util.g(stats, "total_floors"), 0))) + " kat · +" + Util.s(next_rank.reward) + "◆)" if next_rank else "En üst tırmanıcı rütbesine ulaştın!"
-	c.fill_text(prog_text, r_bar_x, hero_y + 115)
-
-	# Karakter vitrinine dokununca karakter seçimini aç
-	regions.append({ "x": hero_x, "y": hero_y, "w": 100, "h": hero_h, "action": "characters" })
-
-	# Kompakt tek satır kontrol ipucu
-	var tip_y = hero_y + hero_h + 18
-	c.text_align = "center"
-	c.fill_style = "rgba(155,190,214,0.82)"
-	c.font = "600 12.5px " + Util.s(FONT)
-	c.fill_text("◀ ▶ Koş  ·  ZIPLA (havada: Atılım)  ·  Aşağı kaydır: Dalış" if is_touch else "← → / A D Koş  ·  BOŞLUK Zıpla & Atılım  ·  ↓ / S Dalış", Config.W / 2.0, tip_y)
-
-	# Ana Eylem Düğmeleri
-	var bw = 244
-	var bx = Config.W / 2.0 - bw / 2.0
-	var by = tip_y + 18
-	button(c, regions, {
-		"x": bx,
-		"y": by,
-		"w": bw,
-		"h": 50,
-		"label": "▶  OYNA",
-		"action": "play",
-		"primary": true,
-	})
-
-	# Sabit tohumlu günlük yarış modu
-	var daily_label = "★ GÜNÜN KULESİ · " + Util.s(daily_tower.best_floor) + ". KAT" if (Util.either(Util.g(daily_tower, "best_floor"), 0)) > 0 else "★ GÜNÜN KULESİ"
-	button(c, regions, {
-		"x": bx,
-		"y": by + 58,
-		"w": bw,
-		"h": 38,
-		"label": daily_label,
-		"action": "play-daily",
-		"accent": true,
-		"small": true,
-	})
-
-	# İkinci sıra: KARAKTER + MAĞAZA
-	var half_w = (bw - 10) / 2.0
-	button(c, regions, {
-		"x": bx,
-		"y": by + 104,
-		"w": half_w,
-		"h": 40,
-		"label": "KARAKTER",
-		"action": "characters",
-		"small": true,
-	})
-	button(c, regions, {
-		"x": bx + half_w + 10,
-		"y": by + 104,
-		"w": half_w,
-		"h": 40,
-		"label": "MAĞAZA",
-		"action": "shop",
-		"accent": true,
-		"small": true,
-	})
-
-	# Alt 3'lü yardımcı çubuk: AYAR / SKOR / ÖDÜL
-	var third_w = (bw - 16) / 3.0
-	button(c, regions, {
-		"x": bx,
-		"y": by + 152,
-		"w": third_w,
-		"h": 36,
-		"label": "AYAR",
-		"action": "settings",
-		"small": true,
-	})
-	button(c, regions, {
-		"x": bx + third_w + 8,
-		"y": by + 152,
-		"w": third_w,
-		"h": 36,
-		"label": "SKOR",
-		"action": "scores",
-		"small": true,
-	})
-	button(c, regions, {
-		"x": bx + (third_w + 8) * 2,
-		"y": by + 152,
-		"w": third_w,
-		"h": 36,
-		"label": "ÖDÜL",
-		"action": "achievements",
-		"accent": open_quests > 0,
-		"small": true,
-		"badge": open_quests if open_quests > 0 else null,
-	})
-
-	c.global_alpha = blink()
-	c.fill_style = Config.COLOR.gold_hot
-	c.font = "11px " + Util.s(DISPLAY)
-	c.text_align = "center"
-	c.fill_text("BAŞLAMAK İÇİN DOKUN" if is_touch else "BAŞLAMAK İÇİN BOŞLUK", Config.W / 2.0, Config.H - 24)
-	c.global_alpha = 1
-
-	return regions
-
-
 # ================= DURAKLAT =================
 static func draw_pause(c: Cv, o = {}):
 	var world = o.get("world")
@@ -996,7 +715,7 @@ static func draw_achievements(c: Cv, o = {}):
 	draw_screen_header(c, "ÖDÜLLER", 40, "left", 22)
 	draw_crystal_badge(c, Config.W - 20, 18, crystals, "right")
 
-	# 2 sekme: GÜNLÜK GÖREVLER / BAŞARIMLAR
+	# Üç sekme: görevler, başarımlar ve en iyi skorlar
 	var seg_x = 20
 	var seg_y = 56
 	var seg_w = Config.W - 40
@@ -1007,13 +726,13 @@ static func draw_achievements(c: Cv, o = {}):
 	c.line_width = 1
 	c.stroke()
 
-	var tab_w = (seg_w - 10) / 2.0
+	var tab_w = (seg_w - 14) / 3.0
 	button(c, regions, {
 		"x": seg_x + 3,
 		"y": seg_y + 3,
 		"w": tab_w,
 		"h": 30,
-		"label": "GÜNLÜK GÖREVLER",
+		"label": "GÖREVLER",
 		"action": "rewards-tab:quests",
 		"accent": tab == "quests",
 		"small": true,
@@ -1023,9 +742,18 @@ static func draw_achievements(c: Cv, o = {}):
 		"y": seg_y + 3,
 		"w": tab_w,
 		"h": 30,
-		"label": "BAŞARIM (" + Util.s(unlocked_ids.size()) + "/" + Util.s(Achievements.ACHIEVEMENTS.size()) + ")",
+		"label": "BAŞARIM " + Util.s(unlocked_ids.size()) + "/" + Util.s(Achievements.ACHIEVEMENTS.size()),
 		"action": "rewards-tab:achievements",
 		"accent": tab == "achievements",
+		"small": true,
+	})
+	button(c, regions, {
+		"x": seg_x + tab_w * 2 + 11,
+		"y": seg_y + 3,
+		"w": tab_w,
+		"h": 30,
+		"label": "SKORLAR",
+		"action": "scores",
 		"small": true,
 	})
 
@@ -1305,384 +1033,31 @@ static func draw_scores(c: Cv, o = {}):
 	c.font = "700 13px " + Util.s(FONT)
 	c.fill_text(Util.s(stats.runs) + " OYUN  ·  " + Util.s(stats.total_floors) + " KAT  ·  " + Util.s(stats.total_jumps) + " ZIPLAMA", Config.W / 2.0, sum_y + 26.5)
 
-	button(c, regions, { "x": Config.W / 2.0 - 100, "y": Config.H - 58, "w": 200, "h": 42, "label": "GERİ", "action": "menu", "accent": true })
-	return regions
-
-# ================= MAĞAZA =================
-static var SHOP_TABS = [
-	{ "id": Cosmetics.SLOTS.ACCESSORY, "label": "AKSESUAR" },
-	{ "id": Cosmetics.SLOTS.TRAIL, "label": "İZ" },
-	{ "id": Cosmetics.SLOTS.COSTUME, "label": "KOSTÜM" },
-]
-
-
-## Tek bir mağaza kartının önizleme kutusu (karakter + eşya veya iz).
-static func draw_item_preview(c: Cv, x, y, w, h, item, character, rarity):
-	c.cached(["preview", w, h, rarity.color, rarity.bg], x, y, _preview_box.bind(0, 0, w, h, rarity))
-	if item.slot == Cosmetics.SLOTS.TRAIL:
-		CosmeticArt.draw_trail_preview(c, x + w / 2.0, y + h / 2.0, item.id, Util.now(), 1.05)
-	else:
-		Renderer.draw_character_preview(c, x + w / 2.0, y + h / 2.0 + 5, character.look, 1.32, false, { item.slot: item.id })
-
-
-static func _preview_box(c: Cv, x, y, w, h, rarity):
-	c.save()
-	var g = c.create_linear_gradient(0, y, 0, y + h)
-	g.add_color_stop(0, "rgba(12,28,46,0.92)")
-	g.add_color_stop(1, "rgba(4,12,22,0.94)")
-	c.fill_style = g
-	Renderer.round_rect(c, x, y, w, h, 10)
-	c.fill()
-
-	# Arka yumuşak nadirlik parlaması
-	var rg = c.create_radial_gradient(x + w / 2.0, y + h / 2.0, 2, x + w / 2.0, y + h / 2.0, w * 0.56)
-	rg.add_color_stop(0, rarity.bg)
-	rg.add_color_stop(1, "rgba(0,0,0,0)")
-	c.fill_style = rg
-	c.fill()
-
-	c.stroke_style = rarity.color
-	c.global_alpha = 0.52
-	c.line_width = 1.2
-	c.stroke()
-	c.restore()
-
-
-## Nadirlik etiketi (SIRADAN / NADİR / EFSANEVİ / ÖZEL PAKET).
-static func draw_rarity_tag(c: Cv, right_x, top_y, rarity):
-	c.cached(["rarity", rarity.label, rarity.color, rarity.bg], right_x, top_y, _rarity_tag.bind(0, 0, rarity))
-
-
-static func _rarity_tag(c: Cv, right_x, top_y, rarity):
-	c.save()
-	c.font = "700 10px " + Util.s(FONT)
-	var tw = c.measure_text(rarity.label).width
-	var pw = tw + 12
-	var ph = 18
-	c.fill_style = rarity.bg
-	Renderer.round_rect(c, right_x - pw, top_y, pw, ph, 6)
-	c.fill()
-	c.stroke_style = rarity.color
-	c.global_alpha = 0.45
-	c.line_width = 1
-	c.stroke()
-	c.global_alpha = 1
-	c.fill_style = rarity.color
-	c.text_align = "center"
-	c.text_baseline = "middle"
-	c.fill_text(rarity.label, right_x - pw / 2.0, top_y + ph / 2.0 + 0.5)
-	c.restore()
-
-
-static func draw_shop(c: Cv, o = {}):
-	var crystals = o.get("crystals", 0)
-	var owned = o.get("owned", [])
-	var equipped = o.get("equipped", {})
-	var ad_progress = o.get("ad_progress", {})
-	var ad_info = o.get("ad_info", null)
-	var tab = o.get("tab", Cosmetics.SLOTS.ACCESSORY)
-	var character = o.get("character")
-	var confirm_buy = o.get("confirm_buy", null)
-	var notice = o.get("notice", "")
-	var hide_real_money = o.get("hide_real_money", false)
-	var regions = []
-	var target_regions = [] if confirm_buy else regions
-	veil(c, 0.92)
-
-	# Üst başlık + bakiye rozeti
-	draw_screen_header(c, "MAĞAZA", 40, "left", 20)
-	draw_crystal_badge(c, Config.W - 20, 18, crystals, "right")
-
-	# Segmented kategori sekmeleri (AKSESUAR / İZ / KOSTÜM)
-	var seg_x = 18
-	var seg_y = 54
-	var seg_w = Config.W - 36
-	c.fill_style = "rgba(5,14,24,0.78)"
-	Renderer.round_rect(c, seg_x, seg_y, seg_w, 34, 11)
-	c.fill()
-	c.stroke_style = "rgba(168,229,240,0.18)"
-	c.line_width = 1
-	c.stroke()
-
-	var tab_w = int(floor((seg_w - 14) / 3.0))
-	for i in SHOP_TABS.size():
-		var t = SHOP_TABS[i]
-		var active = t.id == tab
-		button(c, target_regions, {
-			"x": seg_x + 3 + i * (tab_w + 4),
-			"y": seg_y + 2,
-			"w": tab_w,
-			"h": 29,
-			"label": t.label,
-			"action": "shop-tab:" + Util.s(t.id),
-			"accent": active,
-			"small": true,
-		})
-
-	# Mağazada günlük +60 kristal ödüllü reklam çubuğu (günde en fazla 3)
-	var bar_y = 94
-	var bar_h = 38
-	var used_shop = Util.nn(Util.g(ad_info, "shop_crystals_today"), 0)
-	var max_shop = Util.nn(Util.g(ad_info, "shop_crystal_limit"), 3)
-	var used_daily = Util.nn(Util.g(ad_info, "total_today"), 0)
-	var max_daily = Util.nn(Util.g(ad_info, "daily_limit"), 5)
-	var can_shop_ad = used_shop < max_shop and used_daily < max_daily
-
-	glass_card(c, 18, bar_y, Config.W - 36, bar_h, {
-		"radius": 11,
-		"border": "rgba(115,220,245,0.42)" if can_shop_ad else "rgba(168,229,240,0.14)",
-	})
-
-	draw_crystal_icon(c, 35, bar_y + bar_h / 2.0, 7)
+	# Tırmanıcı rütbesi ve bir sonrakine kalan yol
+	var total = Util.either(Util.g(stats, "total_floors"), 0)
+	var rank = Economy.rank_for_floors(total)
+	var next_rank = Economy.next_rank_for_floors(total)
+	var rank_y = sum_y + 54
+	glass_card(c, card_x, rank_y, card_w, 66, { "radius": 12 })
 	c.text_align = "left"
-	c.fill_style = Config.COLOR.gold_hot
-	c.font = "700 13.5px " + Util.s(FONT)
-	c.fill_text("+" + Util.s(Economy.AD_REWARDS.shop_crystals) + " KRİSTAL", 49, bar_y + 16)
+	c.fill_style = rank.color
+	c.font = "700 16px " + Util.s(FONT)
+	c.fill_text("★ " + Util.s(rank.name), card_x + 16, rank_y + 25)
+	c.text_align = "right"
 	c.fill_style = Config.COLOR.dim
-	c.font = "600 11px " + Util.s(FONT)
-	c.fill_text("Kristal: " + Util.s(used_shop) + "/" + Util.s(max_shop) + "  ·  Günlük reklam: " + Util.s(used_daily) + "/" + Util.s(max_daily), 49, bar_y + 30)
+	c.font = "600 13px " + Util.s(FONT)
+	c.fill_text(Util.s(next_rank.name) + " için " + Util.s(next_rank.min_floors - total) + " kat  ·  +" + Util.s(next_rank.reward) + " kristal" if next_rank else "En üst rütbe", card_x + card_w - 16, rank_y + 25)
+	var bar_w = card_w - 32
+	c.fill_style = "rgba(4,12,22,0.62)"
+	Renderer.round_rect(c, card_x + 16, rank_y + 40, bar_w, 8, 4)
+	c.fill()
+	var done = clampf((total - rank.min_floors) / float(max(1, next_rank.min_floors - rank.min_floors)), 0.04, 1.0) if next_rank else 1.0
+	c.fill_style = rank.color
+	Renderer.round_rect(c, card_x + 16, rank_y + 40, bar_w * done, 8, 4)
+	c.fill()
 
-	button(c, target_regions, {
-		"x": Config.W - 126,
-		"y": bar_y + 5,
-		"w": 102,
-		"h": 28,
-		"label": "REKLAM İZLE" if can_shop_ad else "LİMİT DOLDU",
-		"action": "shop-free-crystals",
-		"accent": can_shop_ad,
-		"small": true,
-	})
-
-	# Seçili sekmedeki eşyaları listele
-	# Çocuk / bilinmeyen yaşta gerçek para ürünleri (Başlangıç Paketi sahip değilse) gizlenir
-	var _f2 = func(item):
-		if item.slot != tab:
-			return false
-		if Util.g(item, "starter_only") and hide_real_money and (not (item.id in owned)):
-			return false
-		return true
-	var items = Cosmetics.COSMETICS.filter(_f2)
-
-	var card_x = 18
-	var card_w = Config.W - 36
-	var card_h = 105 if tab == Cosmetics.SLOTS.ACCESSORY else (122 if tab == Cosmetics.SLOTS.TRAIL else 162)
-	var card_gap = 6 if tab == Cosmetics.SLOTS.ACCESSORY else (8 if tab == Cosmetics.SLOTS.TRAIL else 12)
-	var y = 138
-
-	for item in items:
-		var is_owned = (item.id in owned)
-		var is_equipped = equipped[item.slot] == item.id
-		var rarity = Util.either(Util.g(Cosmetics.RARITY_META, item.rarity), Cosmetics.RARITY_META.common)
-
-		glass_card(c, card_x, y, card_w, card_h, {
-			"radius": 13,
-			"highlight": is_equipped,
-			"border": "rgba(255,196,95,0.68)" if is_equipped else "rgba(168,229,240,0.18)",
-		})
-
-		# Sol önizleme kutusu
-		var prev_w = 74
-		var prev_h = min(card_h - 18, 96)
-		draw_item_preview(c, card_x + 10, y + (card_h - prev_h) / 2.0, prev_w, prev_h, item, character, rarity)
-
-		# Sağ bilgi alanı
-		var rx = card_x + 94
-		var rw = card_w - 104
-
-		c.text_align = "left"
-		c.fill_style = Config.COLOR.gold_hot if is_equipped else "#f2fbff"
-		c.font = "700 17px " + Util.s(FONT)
-		var title = Cosmetics.STARTER_PACK.name if Util.g(item, "starter_only") and (not is_owned) else item.name
-		c.fill_text(title, rx, y + 24)
-
-		draw_rarity_tag(c, card_x + card_w - 10, y + 10, rarity)
-
-		# Açıklama
-		c.fill_style = "rgba(170,196,214,0.82)"
-		c.font = "600 12px " + Util.s(FONT)
-		var desc_text = Cosmetics.STARTER_PACK.desc if Util.g(item, "starter_only") and (not is_owned) else item.desc
-		wrap_text(c, desc_text, rx, y + 41, rw, 14, 2 if item.slot == Cosmetics.SLOTS.COSTUME else 1)
-
-		# Durum / fiyat / düğmeler
-		var btn_y = y + card_h - 38
-		var btn_h = 30
-
-		if is_owned:
-			c.text_align = "left"
-			c.fill_style = Config.COLOR.gold_hot if is_equipped else Config.COLOR.ice
-			c.font = "700 12px " + Util.s(FONT)
-			c.fill_text("✓ TAKILI" if is_equipped else "SAHİPSİN", rx, btn_y - 7)
-
-			if is_equipped:
-				button(c, target_regions, {
-					"x": rx,
-					"y": btn_y,
-					"w": 112,
-					"h": btn_h,
-					"label": "ÇIKAR",
-					"action": "shop-unequip:" + Util.s(item.slot),
-					"small": true,
-				})
-			else:
-				button(c, target_regions, {
-					"x": rx,
-					"y": btn_y,
-					"w": 112,
-					"h": btn_h,
-					"label": "TAK",
-					"action": "shop-equip:" + Util.s(item.id),
-					"accent": true,
-					"small": true,
-				})
-		elif Util.g(item, "starter_only"):
-			# Başlangıç Paketi (tek seferlik, gerçek para)
-			c.text_align = "left"
-			c.fill_style = Config.COLOR.gold_hot
-			c.font = "700 13px " + Util.s(FONT)
-			c.fill_text("Tek seferlik  ·  " + Cosmetics.STARTER_PACK.price_label, rx, btn_y - 8)
-
-			button(c, target_regions, {
-				"x": rx,
-				"y": btn_y,
-				"w": 172,
-				"h": btn_h,
-				"label": "SATIN AL · " + Cosmetics.STARTER_PACK.price_label,
-				"action": "shop-rm:" + Util.s(Cosmetics.STARTER_PACK.product_id),
-				"primary": true,
-				"small": true,
-			})
-		else:
-			# Kristal + (reklam veya gerçek para)
-			var missing = max(0, Util.g(item, "crystals") - crystals)
-			var can_afford = missing == 0
-
-			# Fiyat ve yetersiz bakiye bilgisi
-			draw_crystal_icon(c, rx + 6, btn_y - 12, 5.5)
-			c.text_align = "left"
-			c.fill_style = Config.COLOR.ice
-			c.font = "700 13px " + Util.s(FONT)
-			c.fill_text(Util.s(Util.g(item, "crystals")), rx + 16, btn_y - 8)
-
-			if not can_afford:
-				c.fill_style = "#ff9a76"
-				c.font = "600 12px " + Util.s(FONT)
-				c.fill_text("(" + Util.s(missing) + " kristal eksik)", rx + 52, btn_y - 8)
-			else:
-				c.fill_style = "#8ef7bf"
-				c.font = "700 12px " + Util.s(FONT)
-				c.fill_text("Alınabilir", rx + 52, btn_y - 8)
-
-			var half_w = int(floor((rw - 8) / 2.0))
-			var has_second_btn = item.ads > 0 or (item.real_money and (not hide_real_money))
-
-			button(c, target_regions, {
-				"x": rx,
-				"y": btn_y,
-				"w": half_w if has_second_btn else 156,
-				"h": btn_h,
-				"label": "SATIN AL",
-				"action": "shop-buy-ask:" + Util.s(item.id),
-				"accent": can_afford,
-				"small": true,
-			})
-
-			if item.ads > 0:
-				var done = min(item.ads, Util.either(Util.g(ad_progress, item.id), 0))
-				button(c, target_regions, {
-					"x": rx + half_w + 8,
-					"y": btn_y,
-					"w": half_w,
-					"h": btn_h,
-					"label": "REKLAM " + Util.s(done) + "/" + Util.s(item.ads),
-					"action": "shop-ad:" + Util.s(item.id),
-					"small": true,
-				})
-			elif item.real_money and (not hide_real_money):
-				button(c, target_regions, {
-					"x": rx + half_w + 8,
-					"y": btn_y,
-					"w": half_w,
-					"h": btn_h,
-					"label": item.real_money.price_label,
-					"action": "shop-rm:" + Util.s(item.real_money.product_id),
-					"accent": true,
-					"small": true,
-				})
-
-		y += card_h + card_gap
-
-	# Kısa durum / uyarı metni (eksik kristal, satın alındı vb.)
-	if notice and (not confirm_buy):
-		c.text_align = "center"
-		c.fill_style = Config.COLOR.gold_hot
-		c.font = "700 13px " + Util.s(FONT)
-		c.fill_text(notice, Config.W / 2.0, Config.H - 70)
-
-	# Alt geri düğmesi
-	button(c, target_regions, {
-		"x": Config.W / 2.0 - 100,
-		"y": Config.H - 56,
-		"w": 200,
-		"h": 42,
-		"label": "GERİ",
-		"action": "menu",
-		"accent": true,
-	})
-
-	# Harcama öncesi onay penceresi
-	if confirm_buy:
-		veil(c, 0.78)
-		var bx = 30
-		var bw = Config.W - 60
-		var bh = 284
-		var by = Config.H * 0.26
-		var rarity = Util.either(Util.g(Cosmetics.RARITY_META, confirm_buy.rarity), Cosmetics.RARITY_META.common)
-
-		glass_card(c, bx, by, bw, bh, { "radius": 16, "highlight": true })
-
-		c.text_align = "center"
-		c.fill_style = Config.COLOR.gold_hot
-		c.font = "16px " + Util.s(DISPLAY)
-		c.fill_text("SATIN ALMAYI ONAYLA", Config.W / 2.0, by + 36)
-
-		draw_item_preview(c, Config.W / 2.0 - 42, by + 52, 84, 86, confirm_buy, character, rarity)
-
-		c.fill_style = "#f2fbff"
-		c.font = "700 19px " + Util.s(FONT)
-		c.fill_text(confirm_buy.name, Config.W / 2.0, by + 162)
-
-		c.fill_style = Config.COLOR.ice
-		c.font = "700 14px " + Util.s(FONT)
-		c.fill_text(Util.s(Util.g(confirm_buy, "crystals")) + " Buz Kristali harcanacak.", Config.W / 2.0, by + 186)
-
-		var remain = max(0, crystals - Util.g(confirm_buy, "crystals"))
-		c.fill_style = Config.COLOR.dim
-		c.font = "600 13px " + Util.s(FONT)
-		c.fill_text("Kalan bakiye: " + Util.s(remain) + " kristal", Config.W / 2.0, by + 206)
-
-		var half_btn = (bw - 44) / 2.0
-		button(c, regions, {
-			"x": bx + 16,
-			"y": by + 224,
-			"w": half_btn,
-			"h": 44,
-			"label": "VAZGEÇ",
-			"action": "shop-buy-cancel",
-			"small": true,
-		})
-		button(c, regions, {
-			"x": bx + 28 + half_btn,
-			"y": by + 224,
-			"w": half_btn,
-			"h": 44,
-			"label": "ONAYLA",
-			"action": "shop-buy-confirm",
-			"primary": true,
-			"small": true,
-		})
-
+	button(c, regions, { "x": Config.W / 2.0 - 100, "y": Config.H - 50, "w": 200, "h": 40, "label": "GERİ", "action": "achievements", "accent": true })
 	return regions
-
 
 # ================= YAŞ GRUBU (TARAFSIZ DOĞUM YILI) =================
 ## İlk açılışta doğum yılını tamamen tarafsızca sorar.

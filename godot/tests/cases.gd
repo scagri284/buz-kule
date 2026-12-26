@@ -638,29 +638,26 @@ static func t30():
 	equal(Util.g(death_result[0], "combo_crystals"), 5)
 	equal(Util.g(death_result[0], "crystals"), 23)
 
-# ---------- Aşama 3: Mağaza ve 8 kozmetik ----------
+# ---------- Mağaza: pelerin, fener ışığı ve iz ----------
 
 
-# mağazada 8 kozmetik + Altın Kaşif paketi doğru fiyatlarla tanımlı
+# mağazada her sekmede beş ürün, iki fiyat ve yalnızca görünüm vardır
 static func t31():
-	var common = Cosmetics.COSMETICS.filter(func(c): return c.rarity == "common")
-	var rare = Cosmetics.COSMETICS.filter(func(c): return c.rarity == "rare")
-	var legendary = Cosmetics.COSMETICS.filter(func(c): return c.rarity == "legendary")
-	var starter = Cosmetics.COSMETICS.filter(func(c): return Util.g(c, "starter_only"))
-
-	equal(Util.size(common), 4)
-	equal(Util.size(rare), 3)
-	equal(Util.size(legendary), 1)
-	equal(Util.size(starter), 1)
-
-	for c in common:
-		equal(Util.g(c, "crystals"), Util.g(Economy.SHOP_PRICES.common, "crystals"))
-		equal(Util.g(c, "ads"), Economy.SHOP_PRICES.common.ads)
-	for r in rare:
-		equal(Util.g(r, "crystals"), Util.g(Economy.SHOP_PRICES.rare, "crystals"))
-		equal(Util.g(r, "ads"), Economy.SHOP_PRICES.rare.ads)
-	equal(Util.g(legendary[0], "crystals"), Util.g(Economy.SHOP_PRICES.legendary, "crystals"))
-	equal(Util.g(starter[0], "id"), "altin-kasif")
+	var ids = {}
+	for slot in Cosmetics.SLOTS.values():
+		var list = Cosmetics.cosmetics_by_slot(slot)
+		equal(list.size(), 5, slot)
+		for item in list:
+			ok(item.crystals in [500, 1500], item.id)
+			ok(not ids.has(item.id), "kimlik tekil olmalı: " + item.id)
+			ids[item.id] = true
+			ok(slot == "trail" or Color.html_is_valid(item.color), item.id)
+			ok(not Cosmetics.RETIRED.has(item.id), item.id)
+			for key in item:
+				ok(key in ["id", "name", "slot", "color", "crystals"], "ürün güç vermemeli: " + key)
+	# fenerden çıkan pelerinler satılmaz
+	for c in LightLantern.CLOAKS:
+		ok(not ids.has(c.id), c.id)
 
 
 # kristal ile satın alma, yetersiz bakiye ve tekrar alım koruması
@@ -669,24 +666,24 @@ static func t32():
 	Store.add_crystals(300, "test:seed-1")
 
 	# 500 kristallik eşya için 200 eksik dönmeli, bakiye değişmemeli
-	var fail = Store.buy_cosmetic_with_crystals("kirmizi-atki")
+	var fail = Store.buy_cosmetic_with_crystals("firtina")
 	equal(Util.g(fail, "ok"), false)
 	equal(Util.g(fail, "reason"), "insufficient")
 	equal(Util.g(fail, "missing"), 200)
 	equal(Store.crystals(), 300)
-	equal(Store.has_cosmetic("kirmizi-atki"), false)
+	equal(Store.has_cosmetic("firtina"), false)
 
 	# 200 daha ekle → satın alım başarılı olur ve otomatik takılır
 	Store.add_crystals(200, "test:seed-2")
-	var ok = Store.buy_cosmetic_with_crystals("kirmizi-atki")
+	var ok = Store.buy_cosmetic_with_crystals("firtina")
 	equal(Util.g(ok, "ok"), true)
 	equal(Store.crystals(), 0)
-	equal(Store.has_cosmetic("kirmizi-atki"), true)
-	equal(Util.g(Store.equipped_cosmetics(), "accessory"), "kirmizi-atki")
+	equal(Store.has_cosmetic("firtina"), true)
+	equal(Util.g(Store.equipped_cosmetics(), "cloak"), "firtina")
 
 	# Aynı eşyayı ikinci kez almaya çalışınca reddedilmeli
 	Store.add_crystals(500, "test:seed-3")
-	var dup = Store.buy_cosmetic_with_crystals("kirmizi-atki")
+	var dup = Store.buy_cosmetic_with_crystals("firtina")
 	equal(Util.g(dup, "ok"), false)
 	equal(Util.g(dup, "reason"), "owned")
 	equal(Store.crystals(), 500)
@@ -697,14 +694,14 @@ static func t33():
 	Store.reset_all()
 	Store.add_crystals(6000, "test:rich")
 
-	Store.buy_cosmetic_with_crystals("penguen-sapkasi")
+	Store.buy_cosmetic_with_crystals("kuzgun")
 	Store.buy_cosmetic_with_crystals("yildiz-izi")
-	Store.buy_cosmetic_with_crystals("buz-sovalyesi")
+	Store.buy_cosmetic_with_crystals("menekse")
 
 	equal(Store.equipped_cosmetics(), {
-		"accessory": "penguen-sapkasi",
+		"cloak": "kuzgun",
+		"light": "menekse",
 		"trail": "yildiz-izi",
-		"costume": "buz-sovalyesi",
 	})
 
 	Store.unequip_cosmetic(Cosmetics.SLOTS.TRAIL)
@@ -716,7 +713,7 @@ static func t33():
 	var w1 = World.new({})
 	w1.input = Util.merged([no_input, { "right": true }])
 	w1.set_character(Characters.get_character("harun"))
-	w1.set_cosmetics({ "accessory": null, "trail": null, "costume": null })
+	w1.set_cosmetics({ "cloak": null, "light": null, "trail": null })
 	w1.start(false)
 
 	var w2 = World.new({})
@@ -740,19 +737,49 @@ static func t33():
 	ok(trail_count[0] > 0, "iz takılıyken hareket izi parçacığı üretilmeli")
 
 
-# reklam ilerlemesi hedefe ulaşınca kozmetiği açar
+# kaldırılan eşyaların kristali bir kez iade edilir, gerçek parayla alınan korunur
 static func t34():
-	Store.reset_all()
-	var s1 = Store.increment_cosmetic_ad_progress("kar-gozlugu")
-	equal(Util.g(s1, "progress"), 1)
-	equal(Util.g(s1, "required"), 2)
-	equal(Util.g(s1, "unlocked"), false)
-	equal(Store.has_cosmetic("kar-gozlugu"), false)
+	var old_path = Store.path
+	Store.path = ""
+	Store.load_text('{"economy":{"crystals":120},"purchases":{"products":["baslangic_paketi"],"cosmetics":["altin-kasif"]},"cosmetics":{"owned":["kirmizi-atki","buz-sovalyesi","alev-izi","altin-kasif"],"equipped":{"accessory":"kirmizi-atki","trail":"alev-izi","costume":"altin-kasif"},"ad_progress":{"kar-gozlugu":1,"yildiz-izi":3,"kirmizi-atki":2}}}')
+	# 500 atkı + 4000 şövalye + yarım kalan 4 reklam × 60
+	equal(Store.crystals(), 120 + 4500 + 240)
+	equal(Store.has_cosmetic("kirmizi-atki"), false)
+	equal(Store.has_cosmetic("alev-izi"), true, "satışta kalan iz oyuncuda kalmalı")
+	equal(Store.has_cosmetic("altin-kasif"), true, "gerçek parayla alınan hak silinmemeli")
+	equal(Store.equipped_cosmetics(), { "cloak": null, "light": null, "trail": "alev-izi" })
 
-	var s2 = Store.increment_cosmetic_ad_progress("kar-gozlugu")
-	equal(Util.g(s2, "progress"), 2)
-	equal(Util.g(s2, "unlocked"), true)
-	equal(Store.has_cosmetic("kar-gozlugu"), true)
+	Store.load_text(JSON.stringify(Store.data()))
+	equal(Store.crystals(), 4860, "iade ikinci açılışta tekrarlanmamalı")
+	equal(Store.take_refund_note(), 4740)
+	equal(Store.take_refund_note(), 0, "iade bir kez bildirilmeli")
+
+	# gerçek parayla alınmış şövalye kristale çevrilmez
+	Store.load_text('{"purchases":{"products":["buz_sovalyesi"],"cosmetics":["buz-sovalyesi"]},"cosmetics":{"owned":["buz-sovalyesi"],"equipped":{"costume":"buz-sovalyesi"}}}')
+	equal(Store.crystals(), 0)
+	equal(Store.has_cosmetic("buz-sovalyesi"), true)
+	Store.load_text("")
+	Store.path = old_path
+
+
+# aynı anda tek pelerin giyilir: mağazadan alınan ile fenerden çıkan birbirinin yerine geçer
+static func t76():
+	Store.reset_all()
+	Store.add_crystals(500, "test:pelerin")
+	Store.lantern().cloaks.append("nane")
+	equal(Store.worn_cloak(), null)
+	Store.wear_cloak("nane")
+	equal(Store.worn_cloak().id, "nane")
+	Store.buy_cosmetic_with_crystals("orman")
+	equal(Store.worn_cloak().id, "orman")
+	equal(Store.lantern().worn, null)
+	Store.wear_cloak("nane")
+	equal(Store.worn_cloak().id, "nane")
+	equal(Store.equipped_cosmetics().cloak, null)
+	Store.unequip_cosmetic("cloak")
+	equal(Store.worn_cloak(), null)
+	equal(Store.equip_cosmetic("kuzgun"), false, "alınmayan pelerin giyilemez")
+	Store.reset_all()
 
 
 # sıfırlama sonrası gerçek parayla alınan kostüm envanterde kalır
@@ -763,7 +790,6 @@ static func t35():
 
 	Store.reset_all()
 	equal(Store.has_cosmetic("altin-kasif"), true, "gerçek parayla alınan kostüm silinmemeli")
-	equal(Util.g(Cosmetics.get_cosmetic("altin-kasif"), "slot"), Cosmetics.SLOTS.COSTUME)
 
 # ---------- Aşama 4: Yaş grubu ve blok coin/altınları ----------
 
@@ -854,7 +880,7 @@ static func t39():
 	# Ama genel günlük limit (5) için 2 hak daha var
 	equal(Util.g(Store.can_watch_ad("continue", d), "ok"), true)
 	Store.record_ad_watched("continue", d)
-	Store.record_ad_watched("shop-cosmetic", d)
+	Store.record_ad_watched("continue", d)
 	# 5/5 doldu → artık hiçbir reklam izlenemez
 	equal(Util.g(Store.can_watch_ad("continue", d), "ok"), false)
 
@@ -1850,10 +1876,11 @@ static func all():
 		["kristal bakiyesi eksiye düşmez ve aynı ödül iki kez verilmez", t28],
 		["günlük giriş ödülü aynı gün iki kez verilmez ve seri düşüşünü uygular", t29],
 		["dünya ölümde kat ve biten combo kristallerini raporlar", t30],
-		["mağazada 8 kozmetik + Altın Kaşif paketi doğru fiyatlarla tanımlı", t31],
+		["mağazada her sekmede beş ürün, iki fiyat ve yalnızca görünüm vardır", t31],
 		["kristal ile satın alma, yetersiz bakiye ve tekrar alım koruması", t32],
 		["her türden bir eşya aynı anda takılır ve fizik değişmez", t33],
-		["reklam ilerlemesi hedefe ulaşınca kozmetiği açar", t34],
+		["kaldırılan eşyaların kristali bir kez iade edilir, gerçek parayla alınan korunur", t34],
+		["aynı anda tek pelerin giyilir: mağaza ve fener pelerini birbirinin yerine geçer", t76],
 		["sıfırlama sonrası gerçek parayla alınan kostüm envanterde kalır", t35],
 		["yaş grubu sınıflandırması ve gerçek para görünürlük kuralı", t36],
 		["yalnızca yaş grubu saklanır, doğum yılı kayıtta bulunmaz", t37],
