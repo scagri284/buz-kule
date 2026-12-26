@@ -16,10 +16,11 @@ const TRAIL = 16
 # Bölge değişince kulenin havası bu renge kayar (THEMES ile aynı sırada)
 const TINTS = [
 	Color(0, 0, 0, 0),
-	Color(0.45, 0.25, 0.75, 0.28),
-	Color(1.0, 0.30, 0.45, 0.40),
-	Color(1.0, 0.62, 0.22, 0.48),
-	Color(0.80, 0.97, 0.92, 0.38),
+	Color(0.16, 0.70, 0.30, 0.42),
+	Color(0.62, 0.95, 1.0, 0.50),
+	Color(1.0, 0.26, 0.10, 0.46),
+	Color(0.70, 0.42, 0.95, 0.34),
+	Color(1.0, 0.62, 0.30, 0.48),
 ]
 const EYES = [[92, 40, 1.1, 0.95], [286, 30, 1.6, 1.0], [205, 62, 0.8, 0.5], [348, 66, 0.7, 0.45], [42, 70, 0.6, 0.35], [146, 76, 0.55, 0.3]]
 
@@ -40,6 +41,8 @@ var lamp_off = Vector2.ZERO
 static var fog_tex = null
 static var grain_tex = null
 static var glow_tex = null
+static var night_tex = null
+var gloom := 0.0  # fener söndükçe 1'e yaklaşır: görüş daralır
 
 var t := 0.0
 var last_t := 0.0
@@ -71,6 +74,11 @@ static func _textures():
 			soft.set_pixel(x, y, Color(1, 1, 1, pow(d, 2.4)))
 	fog_tex = ImageTexture.create_from_image(fog)
 	glow_tex = ImageTexture.create_from_image(soft)
+	var night = Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			night.set_pixel(x, y, Color(1, 1, 1, smoothstep(12.0, 34.0, Vector2(x - 63.5, y - 63.5).length())))
+	night_tex = ImageTexture.create_from_image(night)
 	var grain = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	var r = RandomNumberGenerator.new()
 	r.seed = 9
@@ -140,8 +148,12 @@ func draw(c, world, alpha, in_game, flash_on):
 		_floor(c, f, cam, lx, ly, alive)
 	_nova(c, world.frost_nova, cam)
 	_debris(c, world.bursts, cam)
+	gloom = lerpf(gloom, clampf((0.62 - world.light) / 0.62, 0.0, 1.0) if alive else 0.0, 1.0 - exp(-dt * 3.0))
+	if not lighting and gloom > 0.01:
+		var size = lerpf(1150, 520, gloom) * 2.0
+		c.draw_tinted(night_tex, Rect2(lx - size / 2, ly - size / 2, size, size), Rect2(0, 0, 128, 128), Color(INK, 0.86 * minf(1.0, gloom * 1.6)))
 	if lighting:
-		light_power = lerpf(light_power, 1.0 + p.power * 0.25 if alive else 0.0, 1.0 - exp(-dt * 5.0))
+		light_power = lerpf(light_power, (1.0 + p.power * 0.25) * (1.0 - 0.55 * gloom) if alive else 0.0, 1.0 - exp(-dt * 5.0))
 		light(c, world.tower.floors, cam, Vector2(lx, ly), light_power)
 	_pickups(c, world.tower, cam)
 	_specials(c, world.tower, cam)
@@ -157,6 +169,7 @@ func draw(c, world, alpha, in_game, flash_on):
 		c.fill_style = Color(Cv.col(world.flash.color).lerp(FLAME, 0.7), world.flash.alpha * 0.7)
 		c.fill_rect(0, 0, W, H)
 	_popups(c, world.popups)
+	_biome_card(c, world)
 
 
 ## Fenerin çevreye verdiği parıltının rengi.
@@ -247,14 +260,30 @@ func _floor(c, f, cam, lx, ly, lit):
 		return
 	if f.n > 0 and f.n % 50 == 0:
 		_summit(c, f, y)
-	var urgent = f.kind == "cracked" and f.cracking and 1 - f.crack_timer / 38.0 > 0.5
+	var urgent = f.kind == "cracked" and f.cracking and 1 - f.crack_timer / float(Config.HOT_FRAMES if Util.g(f, "hot") else 38) > 0.5
 	var x = f.x + ((randf() - 0.5) * 4 if f.kind == "cracked" and f.cracking else 0.0)
 	y += Renderer._floor_bounce(f)
+	if Util.g(f, "hot"):
+		var heat = 1.0 - f.crack_timer / float(Config.HOT_FRAMES)
+		glow(c, x + f.w / 2.0, y + 4, f.w * (0.6 + heat * 0.25), Color(1.0, 0.34, 0.10), 0.45 + heat * 0.5, 0.45)
+	if Util.g(f, "glow"):
+		f.glow = maxf(0.35, f.glow - 0.02)
+		glow(c, x + f.w / 2.0, y + 4, f.w * 0.75, Color(0.72, 0.45, 1.0), f.glow, 0.5)
 	if f.kind == "spring":
 		glow(c, x + f.w / 2.0, y, 48, Color(1.0, 0.56, 0.68), 0.34 + 0.12 * sin(t * 3 + f.n), 0.45)
 	elif urgent:
 		glow(c, x + f.w / 2.0, y + 5, f.w * 0.5, Color(0.95, 0.30, 0.18), 0.5, 0.35)
 	c.cached(["ds_slab", f.n, f.kind, f.w, urgent], x, y, _slab.bind(f, urgent))
+	if Util.g(f, "slick"):  # kaygan kat: üstünde buz tabakası ve sarkıtlar
+		c.cached(["ds_ice", f.n, f.w], x, y, func(k):
+			for i in int(f.w / 11):
+				var ix = 6 + i * 11
+				var l = 5 + fposmod(ix * 0.37 + f.n * 1.7, 1.0) * 9
+				poly(k, [ix - 3, 2, ix + 3, 2, ix + 0.4, 2 + l], "rgba(170,228,250,.8)")
+			k.fill_style = "#bdeaff"
+			k.fill_rect(-1, -2.4, f.w + 2, 5)
+			k.fill_style = "#ffffff"
+			k.fill_rect(0, -2.4, f.w, 1.5))
 	if Util.g(f, "safe_continue"):
 		c.fill_style = FLAME
 		c.fill_rect(x, y - 1.4, f.w, 2.8)
@@ -613,6 +642,24 @@ func _embers(c, bursts):
 			c.fill_rect(x - r * 0.22, y - r * 0.22, r * 0.44, r * 0.44)
 
 
+## Yeni biyomun adı ve oyun kuralı, birkaç saniye.
+func _biome_card(c, world):
+	if world.biome_card <= 0:
+		return
+	c.global_alpha = clampf(minf(world.biome_card / 40.0, (230 - world.biome_card) / 14.0), 0, 1)
+	c.text_align = "center"
+	c.text_baseline = "alphabetic"
+	glow(c, W / 2, 172, 230, INK, 0.95, 0.30)
+	c.font = font(700, 32)
+	c.fill_style = Cv.col(world.theme.ice[1]).lerp(FLAME, 0.35)
+	c.fill_text(Util.upper(world.theme.name), W / 2, 172)
+	if world.theme.rule:
+		c.font = font(600, 17)
+		c.fill_style = "#f3f0e4"
+		c.fill_text(world.theme.rule, W / 2, 196)
+	c.global_alpha = 1.0
+
+
 func _popups(c, popups):
 	c.text_align = "center"
 	c.text_baseline = "alphabetic"
@@ -882,7 +929,17 @@ func hud(c, world, hint = null):
 	c.fill_style = "#e3ecf4"
 	c.fill_text("SKOR " + Util.s(int(floor(world.score))), 28, 59)
 
-	var y = 80
+	# fenerin gücü: azalınca kızarır ve titrer
+	var low = world.light < Config.LIGHT.low
+	var beat = 0.65 + 0.35 * sin(t * 9) if low else 1.0
+	glow(c, 33, 73, 14, amber(), 0.25 + world.light * 0.6)
+	poly(c, [33, 65, 37, 72, 35.6, 77, 33, 78.5, 30.4, 77, 29, 72], Color("#ff6a3c" if low else "#ffd79a", beat))
+	c.fill_style = "rgba(240,240,228,.22)"
+	c.fill_rect(45, 70.5, 62, 5)
+	c.fill_style = Color("#ff6a3c" if low else "#ffc27a", beat)
+	c.fill_rect(45, 70.5, 62 * world.light, 5)
+
+	var y = 98
 	c.font = font(600, 14)
 	if world.has_shield:
 		poly(c, [33, y - 10, 38, y - 7.5, 37.4, y - 2.5, 33, y + 1.5, 28.6, y - 2.5, 28, y - 7.5], "#eaf5ee")
@@ -935,7 +992,7 @@ func tutorial(c, text, progress, fade):
 
 
 # ---------- fener ışığı ve gölgeler ----------
-const MAX_BOX = 20
+const MAX_BOX = 28
 const EMBER = Color(1.0, 0.62, 0.27)
 const EMIT = {
 	"spring": Color(0.95, 0.16, 0.16),
@@ -974,6 +1031,7 @@ func light(c, floors, cam, at, strength):
 	light_mat.set_shader_parameter("warm", Color(lantern.color) if lantern else EMBER)
 	light_mat.set_shader_parameter("power", strength * (1 + sin(t * 11) * 0.03 + sin(t * 17.3) * 0.025))
 	light_mat.set_shader_parameter("count", n)
+	light_mat.set_shader_parameter("gloom", gloom)
 	light_mat.set_shader_parameter("boxes", boxes)
 	light_mat.set_shader_parameter("emits", emits)
 	c.screen_pass(light_mat, Rect2(0, 0, W, H))

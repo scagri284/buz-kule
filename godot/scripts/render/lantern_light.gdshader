@@ -3,11 +3,12 @@ render_mode unshaded, blend_disabled;
 
 // Fener ışığı, platform gölgeleri, taş kabartısı ve parıltı: tek geçiş.
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
-const int MAX_BOX = 20;
+const int MAX_BOX = 28;
 uniform vec2 size = vec2(400.0, 700.0);
 uniform vec2 lamp;
 uniform float power = 1.0;
 uniform int count = 0;
+uniform float gloom = 0.0;  // fener söndükçe uzak yerler kararır
 uniform vec4 boxes[MAX_BOX];   // x, y, sağ, alt
 uniform vec4 emits[MAX_BOX];   // rgb: kendi ışığı, a: gölge gücü
 
@@ -76,6 +77,8 @@ void fragment() {
 	col += bloom;
 
 	col = mix(col, col * col * (3.0 - 2.0 * min(col, vec3(1.0))), 0.22);  // hafif kontrast
+	float reach = mix(420.0, 150.0, gloom);
+	col *= mix(1.0, mix(0.13, 1.0, smoothstep(reach + 110.0, reach * 0.45, d)), min(1.0, gloom * 1.8));
 	vec3 over = max(col - 0.78, 0.0);
 	col = min(col, vec3(0.78)) + 0.22 * (1.0 - exp(-over / 0.22));
 	COLOR = vec4(col, 1.0);

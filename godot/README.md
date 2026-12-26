@@ -1,7 +1,26 @@
 # Buz Kule — Godot sürümü
 
-Oyunun tamamı Godot 4.8 (GDScript, GL Compatibility) ile çalışır. Kurallar, web
-sürümüyle (`../src`) aynıdır: aynı tarihte aynı Günün Kulesi, aynı girdilerle aynı sonuç.
+Oyunun tamamı Godot 4.8 (GDScript, GL Compatibility) ile çalışır. Web sürümünden
+(`../src`) taşındı, ama artık kendi kuralları var: aynı tarihte iki sürümün Günün Kulesi farklıdır.
+
+## Web sürümünde olmayan kurallar
+
+**Fener gücü:** 5. kattan sonra fener söner; doluyken 5,5 saniyede, en yükseklerde 3,5 saniyede.
+Işığı yalnızca kristaller ve kuledeki fenerler verir. Işık azaldıkça görüş daralır, karanlık en
+çok 2,4 kat hızlanır.
+
+**Biyomlar:** 50 katta bir kural değişir, 300. katta baştan başlar.
+
+| Kat | Biyom | Kural |
+| --- | --- | --- |
+| 0 | Gece Kulesi | Özel kural yok |
+| 50 | Sarmaşık Ormanı | Yaylı katlar sıklaşır |
+| 100 | Donmuş Kule | Katlar kaygan |
+| 150 | Kor Ocağı | Kızgın katlar basınca çöker |
+| 200 | Kristal Mağara | Fener çabuk söner, her yeni kat ışık verir |
+| 250 | Şafak | Fener sönmez, karanlık hızlı |
+
+Bütün sayılar `scripts/game/config.gd` içinde: `LIGHT` ve `THEMES`.
 
 ## Çalıştırma
 

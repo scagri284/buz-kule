@@ -132,6 +132,7 @@ var world = World.new({
 	"theme_change": _on_theme_change,
 	"tutorial_done": _on_tutorial_done,
 	"death": _on_death,
+	"light_low": _on_light_low,
 })
 
 
@@ -681,6 +682,11 @@ func _on_magnet():
 func _on_falcon():
 	Sfx.sfx_falcon()
 	Platform.haptic_combo(2)
+
+
+func _on_light_low():
+	Sfx.sfx_crack()
+	Platform.haptic_combo(1)
 
 
 func _on_theme_change():

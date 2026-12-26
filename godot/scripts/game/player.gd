@@ -144,10 +144,11 @@ func update(input, tower, events):
 
 	# Havada daha kontrollü ivme; yerde ters yöne frene basılınca ekstra tutuş
 	var accel_mult = 1 if on_ground else Config.AIR_ACCEL_MULT
-	if on_ground and dir != 0 and vx != 0 and signf(dir) != signf(vx):
+	var slick = on_ground and ground_floor and Util.g(ground_floor, "slick")
+	if on_ground and dir != 0 and vx != 0 and signf(dir) != signf(vx) and not slick:
 		accel_mult = Config.BRAKE_MULT
 	vx += dir * Config.ACCEL * mods.accel * accel_mult
-	vx *= gnd_friction if on_ground else air_friction
+	vx *= max(gnd_friction, Config.SLICK_FRIC) if slick else (gnd_friction if on_ground else air_friction)
 	vx = max(-max_speed, min(max_speed, vx))
 	if abs(vx) < 0.06:
 		vx = 0

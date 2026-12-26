@@ -42,6 +42,9 @@ var score
 var frames
 var theme
 var theme_name
+var light  # fenerin gücü, 0 sönük - 1 dolu
+var light_warned
+var biome_card  # yeni biyomun adı ve kuralı kaç kare daha görünecek
 var floor_style_id
 var tutorial_big_jump
 var run_id
@@ -115,6 +118,9 @@ func reset(opts = {}):
 
 	cam_y = Config.GROUND_Y - Config.H + 80
 	scroll_speed = 0
+	light = 1.0
+	light_warned = false
+	biome_card = 0
 	shake = 0
 	max_floor = 0
 	score = 0
@@ -209,6 +215,8 @@ func continue_from_death():
 	cam_y = player.y - Config.H * 0.65
 	scroll_speed = 0
 	continue_freeze_frames = Economy.CONTINUE_PAUSE_FRAMES
+	light = max(light, Config.LIGHT.continue)
+	light_warned = false
 	shake = 0
 	tower.recycle(cam_y)
 
@@ -252,6 +260,25 @@ func die():
 		"combo10": quest_metrics.combo10,
 		"crystals": floor_earned + combo_earned + pickup_earned,
 	}])
+
+## Feneri besler. Dolu fener taşmaz.
+func add_light(amount):
+	light = clampf(light + amount, 0.0, 1.0)
+	if light > 0.5:
+		light_warned = false
+
+
+## Fener her karede biraz söner; yalnızca devam beklemesinde durur.
+func _burn_light():
+	if max_floor < Config.LIGHT.drain_from or continue_freeze_frames > 0:
+		return
+	var k = clampf(max_floor / float(Config.LIGHT.hardest_floor), 0.0, 1.0)
+	light = max(0.0, light - theme.drain / (60.0 * lerpf(Config.LIGHT.seconds, Config.LIGHT.seconds_min, k)))
+	if light < Config.LIGHT.low and not light_warned:
+		light_warned = true
+		popups.add("FENERİN SÖNÜYOR!", "#ffb347", false)
+		_fire("light_low", [])
+
 
 ## Müzik yoğunluğu ve arka plan için 0..1 ilerleme.
 var intensity:
@@ -380,6 +407,7 @@ func update():
 	if hit:
 		var reward = Economy.pickup_crystals(hit.type)
 		pickup_crystals += reward
+		add_light(Config.LIGHT[hit.type])
 		# Havadayken coin veya altın toplamak Buz Atılımı hakkını anında yeniler!
 		var refreshed = (not player.on_ground) and player.refresh_dash()
 		var is_gold = hit.type == "gold"
@@ -387,7 +415,7 @@ func update():
 			golds_collected += 1
 			particles.burst(hit.x, hit.y, "#ffd700", 11)
 			shockwaves.spawn(hit.x, hit.y, "#ffd700", { "max_r": 26, "line_w": 2 })
-			popups.add("+" + Util.s(reward) + " ALTIN · ATILIM!" if refreshed else "+" + Util.s(reward) + " ALTIN", "#ffd700", false)
+			popups.add("+" + Util.s(reward) + " ALTIN" + (" · ATILIM!" if refreshed else ""), "#ffd700", false)
 		else:
 			coins_collected += 1
 			particles.burst(hit.x, hit.y, "#a8e5f0", 7)
@@ -403,7 +431,8 @@ func update():
 		flash = { "color": "#ff9f1c", "alpha": 0.16 }
 		particles.burst(lantern.x, lantern.y, "#ffb347", 16)
 		shockwaves.spawn(lantern.x, lantern.y, "#ffb347", { "max_r": 46, "line_w": 2.6 })
-		popups.add("FIRTINA İTİLDİ!", "#ffb347", false)
+		add_light(Config.LIGHT.lantern)
+		popups.add("KARANLIK GERİLEDİ!", "#ffb347", false)
 		_fire("lantern", [])
 
 	# --- Tek Kullanımlık Buz Kalkanı: düşüş anında 1 kez otomatik yukarı kurtarır ---
@@ -465,10 +494,14 @@ func update():
 	else:
 		# 10. kattan sonra sert basamak yerine yumuşak ve sürekli artan kayma hızı
 		var floors_past = max(0, max_floor - Config.SCROLL_START_FLOOR)
-		var target = min(Config.SCROLL_MAX, Config.SCROLL_BASE + floors_past / float(Config.STAGE_SIZE) * Config.SCROLL_PER_STAGE) if max_floor >= Config.SCROLL_START_FLOOR else 0
+		var pace = theme.scroll * lerpf(Config.LIGHT.scroll_dark, Config.LIGHT.scroll_bright, light)
+		var target = pace * min(Config.SCROLL_MAX, Config.SCROLL_BASE + floors_past / float(Config.STAGE_SIZE) * Config.SCROLL_PER_STAGE) if max_floor >= Config.SCROLL_START_FLOOR else 0
 		scroll_speed += (target - scroll_speed) * 0.02
 		cam_y -= scroll_speed
 
+	_burn_light()
+	if biome_card > 0:
+		biome_card -= 1
 	tower.recycle(cam_y)
 
 	# --- hız çizgileri ---
@@ -538,6 +571,9 @@ func handle_landing(floor_, land_power):
 
 	if floor_.n > max_floor:
 		score += floor_.n - max_floor
+		if theme.id == "kristal":
+			floor_.glow = 1.0
+			add_light(Config.CRYSTAL_FLOOR_LIGHT)
 		max_floor = floor_.n
 
 		# Canlı rekor çizgisi geçildiği an kutlama patlaması
@@ -564,7 +600,6 @@ func handle_landing(floor_, land_power):
 			particles.burst(player.x, player.y, "#ffd700", 18)
 			particles.burst(player.x, player.y, "#a8e5f0", 14)
 			shockwaves.spawn(player.x, player.y, "#ffd700", { "max_r": 58, "line_w": 2.8 })
-			popups.add(Util.s(milestone) + ". KAT ZİRVE KEMERİ!", "#ffd98a", true)
 			_fire("milestone", [milestone])
 
 		# Her 75. katta Buz Şahini Altın Yağmuru etkinliği
@@ -589,7 +624,7 @@ func handle_landing(floor_, land_power):
 			theme_name = th.name
 			theme = th
 			flash = { "color": th.ice[1], "alpha": 0.22 }
-			popups.add(Util.upper(th.name) + " KATI", th.ice[1], true)
+			biome_card = 230
 			_fire("theme_change", [th])
 
 	_fire("land", [land_power, Config.floor_style_for(floor_.n).id])

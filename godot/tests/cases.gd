@@ -1081,9 +1081,10 @@ static func t47():
 	for i in range(120):
 		cam_y -= Config.GAP
 		tower.recycle(cam_y)
-	for i in range(2, tower.floors.size()):
-		var prev = tower.floors[i - 1]
-		var cur = tower.floors[i]
+	var main_path = tower.floors
+	for i in range(2, main_path.size()):
+		var prev = main_path[i - 1]
+		var cur = main_path[i]
 		if prev.ground:
 			continue
 		var dx = abs(cur.x + cur.w / 2.0 - (prev.x + prev.w / 2.0))
@@ -1922,4 +1923,45 @@ static func all():
 		["ışık feneri oynadıkça dolar, tırmanış bir kez sayılır, artan ışık silinmez", t73],
 		["fener en geç 8. açılışta nadir verir, sahip olunan pelerin tekrar çıkmaz", t74],
 		["fener kaydı eski ve bozuk kayıtlarda güvenli, yazan oranlar gerçek", t75],
+		["fener 10. kata kadar sönmez, sonra söner, kristalle dolar ve hep 0-1 arasında kalır", t96],
+		["biyom 50 katta bir değişir, her biyomun kat kuralı üretime yansır", t99],
 	]
+
+
+static func t96():
+	var w = World.new({}); w.start(false)
+	for i in 300:
+		w._burn_light()
+	equal(w.light, 1.0, "ilk katlarda ışık azaldı")
+	w.max_floor = 30
+	for i in 120:
+		w._burn_light()
+	ok(w.light < 0.9 and w.light > 0.5, "ışık beklenen hızda azalmadı: " + str(w.light))
+	for i in 3000:
+		w._burn_light()
+	equal(w.light, 0.0)
+	w.add_light(0.3)
+	ok(abs(w.light - 0.3) < 0.001)
+	w.add_light(5)
+	equal(w.light, 1.0)
+	w.theme = Config.THEMES[5]
+	for i in 300:
+		w._burn_light()
+	equal(w.light, 1.0, "Şafak'ta fener sönmemeli")
+
+
+static func t99():
+	for i in 14:
+		equal(Config.theme_for(i * 50).id, Config.THEMES[i % 6].id)
+		equal(Config.theme_for(i * 50 + 49).id, Config.THEMES[i % 6].id)
+	var rng = Tower.mulberry32(5)
+	var vines = 0; var hot = 0
+	var f = null
+	for n in range(1, 300):
+		f = Tower.make_floor(n, f, rng)
+		var b = Config.theme_for(f.n).id
+		equal(f.slick, b == "buz" and f.kind != "spring")
+		equal(f.hot, b == "kor" and f.kind == "cracked")
+		if b == "orman" and f.kind == "spring": vines += 1
+		if f.hot: hot += 1
+	ok(vines >= 4 and hot >= 6, "sarmaşık %d kızgın %d" % [vines, hot])

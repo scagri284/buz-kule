@@ -64,15 +64,16 @@ static func make_pickup(n, x, w, y, rng):
 static func pick_floor_kind(n, prev_floor, rng):
 	if n == 0 or n % 50 == 0 or n < Config.SPECIAL_FLOORS.spring_from:
 		return "normal"
+	var biome = Config.theme_for(n).id
 	var r = rng.call()
 	var acc = 0
 
 	if n >= Config.SPECIAL_FLOORS.spring_from:
-		acc += Config.SPECIAL_FLOORS.spring_chance
+		acc += Config.VINE_CHANCE if biome == "orman" else Config.SPECIAL_FLOORS.spring_chance
 		if r < acc and Util.g(prev_floor, "kind") != "spring":
 			return "spring"
 	if n >= Config.SPECIAL_FLOORS.cracked_from:
-		acc += Config.SPECIAL_FLOORS.cracked_chance
+		acc += Config.HOT_CHANCE if biome == "kor" else Config.SPECIAL_FLOORS.cracked_chance
 		# Üst üste iki çatlak buz çıkmasın ki oyuncu sıkışmasın
 		if r < acc and Util.g(prev_floor, "kind") != "cracked":
 			return "cracked"
@@ -112,8 +113,12 @@ static func make_floor(n, prev_floor = null, rng = Util.rand):
 		var spd = Config.SPECIAL_FLOORS.moving_speed_min + rng.call() * (Config.SPECIAL_FLOORS.moving_speed_max - Config.SPECIAL_FLOORS.moving_speed_min)
 		mvx = spd if rng.call() < 0.5 else -spd
 
+	var biome = Config.theme_for(n).id
+	var hot = biome == "kor" and kind == "cracked"
 	return {
 		"n": n,
+		"slick": biome == "buz" and kind != "spring",
+		"hot": hot,
 		"x": x,
 		"prev_x": x,
 		"w": w,
@@ -122,7 +127,7 @@ static func make_floor(n, prev_floor = null, rng = Util.rand):
 		"kind": kind,
 		"mvx": mvx,
 		"cracking": false,
-		"crack_timer": Config.SPECIAL_FLOORS.crack_frames,
+		"crack_timer": Config.HOT_FRAMES if hot else Config.SPECIAL_FLOORS.crack_frames,
 		"broken": false,
 		"spring_bounce": 0,
 		"land_dip": 0,  # inişte hafif esneme animasyonu
@@ -368,6 +373,8 @@ func ensure_safe_continue_floor(target_n):
 	var safe_w = Config.W - Config.WALL * 2 - 32  # duvarlar arasında neredeyse tam genişlik
 	var floor_ = Util.find(floors, func(f): return f.n == n)
 	if floor_:
+		floor_.slick = false
+		floor_.hot = false
 		floor_.x = safe_x
 		floor_.prev_x = safe_x
 		floor_.w = safe_w

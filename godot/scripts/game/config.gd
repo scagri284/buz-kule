@@ -95,22 +95,43 @@ const COMBO_TIERS = [
 	[2, "GOOD!", "#7fc9dc"],
 ]
 
-# --- kule temaları: yükseldikçe ortam değişir ---
+# --- fener gücü: ışık azaldıkça görüş daralır, karanlık hızlanır ---
+const LIGHT = {
+	"drain_from": 5,  # bu kata kadar ışık azalmaz
+	"seconds": 5.5,  # dolu fener başlangıçta kaç saniyede söner
+	"seconds_min": 3.5,  # en yüksek katlarda kaç saniyede söner
+	"hardest_floor": 250,
+	"coin": 0.07,
+	"gold": 0.16,
+	"lantern": 0.35,  # kulede duran fener
+	"low": 0.28,  # bunun altında uyarı verilir
+	"scroll_dark": 2.4,  # fener sönükken karanlığın hız çarpanı
+	"scroll_bright": 1.0,  # fener doluyken
+	"continue": 0.75,
+}
+
+# --- biyomlar: 50 katta bir yeni oyun kuralı ---
+# drain: fenerin sönme hızı, scroll: karanlığın hızı
+const THEME_STEP = 50
 const THEMES = [
-	{ "from": 0, "name": "Buz", "sky": ["#071018", "#0b1a2a", "#102438"], "floor": "#24506d", "ice": ["#cdf2fa", "#a8e5f0", "#5fc8de"], "wall": "#0d1f30" },
-	{ "from": 100, "name": "Alaca", "sky": ["#0a0d1e", "#151534", "#1f1c46"], "floor": "#3a3670", "ice": ["#e2dcff", "#b9aefc", "#7d6ae0"], "wall": "#14122b" },
-	{ "from": 200, "name": "Kızıl", "sky": ["#150810", "#2a0f1c", "#3d1526"], "floor": "#6d2a44", "ice": ["#ffd8e6", "#ff9dc0", "#e0568f"], "wall": "#220b14" },
-	{ "from": 300, "name": "Kavuk", "sky": ["#100a04", "#241505", "#3a2108"], "floor": "#70481a", "ice": ["#ffe9c4", "#ffc978", "#e09a2e"], "wall": "#1c1006" },
-	{ "from": 400, "name": "Boşluk", "sky": ["#000000", "#06060c", "#0c0c18"], "floor": "#2a2a3a", "ice": ["#ffffff", "#c8c8d8", "#8a8aa0"], "wall": "#050508" },
+	{ "id": "gece", "from": 0, "name": "Gece Kulesi", "rule": "", "sky": ["#071018", "#0b1a2a", "#102438"], "floor": "#24506d", "wall": "#0d1f30", "ice": ["#cdf2fa", "#a8e5f0", "#5fc8de"], "drain": 1.0, "scroll": 1.0 },
+	{ "id": "orman", "from": 50, "name": "Sarmaşık Ormanı", "rule": "Yaylı katlar sıklaşır, seni fırlatır", "sky": ["#06140e", "#0c2418", "#123324"], "floor": "#2a5a3c", "wall": "#0c2016", "ice": ["#d8f7c8", "#9be08a", "#58b85a"], "drain": 1.0, "scroll": 1.0 },
+	{ "id": "buz", "from": 100, "name": "Donmuş Kule", "rule": "Katlar kaygan, hızın artar", "sky": ["#08141f", "#10293c", "#183a52"], "floor": "#3a7090", "wall": "#102838", "ice": ["#ffffff", "#c8f0ff", "#7fd0f0"], "drain": 1.0, "scroll": 1.0 },
+	{ "id": "kor", "from": 150, "name": "Kor Ocağı", "rule": "Kızgın katlar çöker, oyalanma", "sky": ["#150804", "#2a1008", "#3d190c"], "floor": "#6d3420", "wall": "#220d07", "ice": ["#ffe0b8", "#ffb070", "#ff7a3c"], "drain": 1.0, "scroll": 1.0 },
+	{ "id": "kristal", "from": 200, "name": "Kristal Mağara", "rule": "Fener çabuk söner, her yeni kat ışık verir", "sky": ["#0a0d1e", "#1a1538", "#271c4c"], "floor": "#443a78", "wall": "#17122e", "ice": ["#f0e0ff", "#cfa8ff", "#9a6ae8"], "drain": 1.7, "scroll": 1.0 },
+	{ "id": "safak", "from": 250, "name": "Şafak", "rule": "Fener sönmez, ama karanlık hızlı", "sky": ["#140c10", "#33201c", "#54321f"], "floor": "#70481a", "wall": "#241610", "ice": ["#fff0d0", "#ffd090", "#ffa860"], "drain": 0.0, "scroll": 1.3 },
 ]
+const CRYSTAL_FLOOR_LIGHT = 0.045  # Kristal Mağara'da her yeni katın fazladan ışığı
+const VINE_CHANCE = 0.30  # Sarmaşık Ormanı'nda yaylı kat olasılığı
+const HOT_CHANCE = 0.42  # Kor Ocağı'nda kızgın kat olasılığı
+const HOT_FRAMES = 52
+const SLICK_FRIC = 0.955
 
 
+## Altı biyomdan sonra ilk biyoma dönülür.
 static func theme_for(floor_):
-	var t = THEMES[0]
-	for th in THEMES:
-		if floor_ >= th.from:
-			t = th
-	return t
+	return THEMES[int(max(0, floor_) / THEME_STEP) % THEMES.size()]
+
 
 # --- 15 katta bir değişen platform taban malzemeleri (ilk taban Kaya, sonra Ahşap, Buz...) ---
 const FLOOR_STYLE_STEP = 15

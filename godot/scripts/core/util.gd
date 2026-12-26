@@ -64,7 +64,7 @@ static func fixed(v, digits):
 
 ## Türkçe'ye uygun değil, JS toUpperCase ile aynı davranır (i -> I).
 static func upper(v):
-	return str(v).to_upper()
+	return str(v).replace("i", "İ").to_upper()
 
 
 static func slice(text, from, to = null):
